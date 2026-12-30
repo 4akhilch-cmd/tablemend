@@ -21,6 +21,7 @@ const MONTH_NAMES = [
   'Dec',
 ] as const;
 
+const SUM_PRECISION = 1e6;
 const NUMBER_ERROR = 'Type a number, like 2 or 1.5.';
 const DATE_ERROR = 'Use YYYY-MM-DD, like 2027-01-14.';
 const SELECT_ERROR = 'Choose one of the listed options.';
@@ -29,7 +30,15 @@ function isAsciiDigit(ch: string | undefined): boolean {
   return ch !== undefined && ch >= '0' && ch <= '9';
 }
 
+/** Commas are fine in "1,250" and "1,00,000", but "1,2" is not one number. */
+function hasBadCommas(text: string): boolean {
+  return text.includes(',') && !/^-?\d{1,3}(?:,\d{2,3})*,\d{3}(?:\.\d*)?$/.test(text);
+}
+
 function parseStrictNumber(trimmed: string): ParseResult {
+  if (hasBadCommas(trimmed)) {
+    return { ok: false, message: NUMBER_ERROR };
+  }
   const withoutCommas = trimmed.replaceAll(',', '');
   let index = withoutCommas.startsWith('-') ? 1 : 0;
   let hasDigits = false;
@@ -147,6 +156,11 @@ export function formatCell(field: Field, value: CellValue): string {
   }
 }
 
+/** Removes floating-point noise, so 0.1 + 0.2 shows as 0.3. */
+export function roundSum(value: number): number {
+  return Math.round(value * SUM_PRECISION) / SUM_PRECISION;
+}
+
 /**
  * Sums finite numeric values in a number column across the given records.
  * Returns null when the column is missing or not of type `number`.
@@ -167,5 +181,5 @@ export function columnTotal(
       sum += value;
     }
   }
-  return sum;
+  return roundSum(sum);
 }

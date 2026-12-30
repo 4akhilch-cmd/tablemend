@@ -205,3 +205,18 @@ describe('sampleTable', () => {
     }
   });
 });
+
+describe('numbers typed by hand', () => {
+  const field: Field = { id: 'n', name: 'N', type: 'number' };
+
+  it('accepts thousands commas and refuses a list', () => {
+    expect(parseCell(field, '1,250.5')).toEqual({ ok: true, value: 1250.5 });
+    expect(parseCell(field, '1,00,000')).toEqual({ ok: true, value: 100000 });
+    expect(parseCell(field, '1,2').ok).toBe(false);
+  });
+
+  it('adds decimals without floating-point noise', () => {
+    const records = [0.1, 0.2].map((n, i) => ({ id: String(i), values: { n } }));
+    expect(columnTotal({ name: 'T', fields: [field], records }, records, 'n')).toBe(0.3);
+  });
+});

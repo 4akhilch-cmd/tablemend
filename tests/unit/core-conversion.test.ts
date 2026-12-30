@@ -4,6 +4,7 @@ import {
   canUseHours,
   conversionCommand,
   extractNumber,
+  numberBounds,
   planNumberConversion,
 } from '../../src/core/conversion';
 import { sampleTable } from '../../src/core/sample';
@@ -167,5 +168,18 @@ describe('columns that mix hours and minutes', () => {
       expect(plan.minutesAsHours).toBe(false);
       expect(plan.rows[0]?.after).toBe(45);
     }
+  });
+});
+
+describe('numberBounds', () => {
+  it('marks exactly the text that is kept', () => {
+    const kept = (text: string): string | null => {
+      const bounds = numberBounds(text);
+      return bounds === null ? null : text.slice(bounds.start, bounds.end);
+    };
+    expect(kept('1,2 hours')).toBe('1');
+    expect(kept('about 1,250 min')).toBe('1,250');
+    expect(kept('  -3 days')).toBe('-3');
+    expect(kept('ask Ravi')).toBeNull();
   });
 });

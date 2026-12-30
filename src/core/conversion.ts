@@ -1,4 +1,5 @@
 /** @file Pure text-to-number conversion rules, preview planning, and command creation. */
+import { roundSum } from './cells';
 import type {
   CellValue,
   Command,
@@ -117,6 +118,18 @@ function scanNumberSpan(trimmed: string): NumberSpan | null {
   return { value: parsed === 0 ? 0 : parsed, start, end, negative };
 }
 
+/** Finds where the number that would be kept starts and ends in the original text. */
+export function numberBounds(
+  text: string,
+): { readonly start: number; readonly end: number } | null {
+  const offset = text.length - text.trimStart().length;
+  const span = scanNumberSpan(text.trim());
+  if (span === null) {
+    return null;
+  }
+  return { start: offset + span.start - (span.negative ? 1 : 0), end: offset + span.end };
+}
+
 function skipSpaces(text: string, index: number): number {
   let i = index;
   while (i < text.length && text[i] === ' ') {
@@ -231,7 +244,7 @@ export function planNumberConversion(
     total += after ?? 0;
     return { recordId: cell.recordId, before: cell.before, after, outcome: cell.outcome };
   });
-  return { fieldId, rows, counts, mixedUnits, minutesAsHours, total };
+  return { fieldId, rows, counts, mixedUnits, minutesAsHours, total: roundSum(total) };
 }
 
 /**

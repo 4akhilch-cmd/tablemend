@@ -1,4 +1,5 @@
 /** @file Pure UI formatting helpers for conversion preview text, diff splits, and clipboard paste. */
+import { numberBounds } from '../core/conversion';
 import { formatCell, parseCell } from '../core/cells';
 import type { CellChange, ConversionPlan, Field, TableRecord } from '../core/types';
 
@@ -43,40 +44,12 @@ export function formatPreviewSummary(plan: ConversionPlan): string {
   return `${base} Mixes ${joinList(plan.mixedUnits)}: units are dropped, so the total will be off.`;
 }
 
-function isDigit(ch: string | undefined): boolean {
-  return ch !== undefined && ch >= '0' && ch <= '9';
-}
-
-function findFirstDigitIndex(text: string): number {
-  for (let i = 0; i < text.length; i += 1) {
-    if (isDigit(text[i]) || (text[i] === '.' && isDigit(text[i + 1]))) return i;
-  }
-  return -1;
-}
-
-function scanNumberEnd(text: string, numStart: number): number {
-  let end = numStart;
-  while (end < text.length && (isDigit(text[end]) || text[end] === ',')) end += 1;
-  if (text[end] !== '.' || !isDigit(text[end + 1])) return end;
-  end += 1;
-  while (isDigit(text[end])) end += 1;
-  return end;
-}
-
-function findNumberBounds(text: string): { readonly start: number; readonly end: number } | null {
-  const numStart = findFirstDigitIndex(text);
-  if (numStart === -1) return null;
-  const hasLeadingMinus =
-    numStart > 0 && text[numStart - 1] === '-' && text.slice(0, numStart - 1).trim() === '';
-  return { start: hasLeadingMinus ? numStart - 1 : numStart, end: scanNumberEnd(text, numStart) };
-}
-
 /** Splits a trimmed cell's original text around its source number so only lost text is struck through. */
 export function splitLostText(before: string, after: number | null): DiffSplit {
   if (after === null) {
     return { beforeLost: before, kept: '', afterLost: '', simple: false };
   }
-  const bounds = findNumberBounds(before);
+  const bounds = numberBounds(before);
   if (!bounds) {
     return { beforeLost: before, kept: '', afterLost: '', simple: false };
   }
