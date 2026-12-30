@@ -18,6 +18,7 @@ export interface UseGridClipboardOptions {
   readonly records: readonly TableRecord[];
   readonly range: CellRange;
   readonly isPreviewing: boolean;
+  readonly isFiltered: boolean;
   readonly isEditing: boolean;
   readonly run: (command: Command) => void;
   readonly onNotice: (message: string) => void;
@@ -28,6 +29,8 @@ export interface GridClipboardApi {
   readonly handlePasteText: (text: string) => void;
   readonly clearRange: () => void;
 }
+
+const HIDDEN_ROWS_NOTICE = 'Rows were added. The search or filter may be hiding them.';
 
 function buildPasteCommand(plan: PastePlan): Command | null {
   const label = `Paste ${String(plan.applied)} ${plan.applied === 1 ? 'cell' : 'cells'}`;
@@ -70,7 +73,7 @@ function buildClearChanges(
 
 /** Provides single-undo range paste (including row append) and range delete. */
 export function useGridClipboard(options: UseGridClipboardOptions): GridClipboardApi {
-  const { fields, records, range, isPreviewing, isEditing, run, onNotice } = options;
+  const { fields, records, range, isPreviewing, isFiltered, isEditing, run, onNotice } = options;
 
   const handlePasteText = useCallback(
     (text: string) => {
@@ -85,8 +88,9 @@ export function useGridClipboard(options: UseGridClipboardOptions): GridClipboar
       const cmd = buildPasteCommand(plan);
       if (cmd) run(cmd);
       if (plan.skipped > 0) onNotice(formatPasteSkipNotice(plan.applied, plan.skipped));
+      else if (isFiltered && plan.newRecords.length > 0) onNotice(HIDDEN_ROWS_NOTICE);
     },
-    [fields, isEditing, isPreviewing, onNotice, range, records, run],
+    [fields, isEditing, isFiltered, isPreviewing, onNotice, range, records, run],
   );
 
   const clearRange = useCallback(() => {

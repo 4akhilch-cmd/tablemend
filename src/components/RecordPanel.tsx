@@ -1,16 +1,12 @@
 /** @file Non-modal desktop record detail panel with per-field save, Prev/Next, and Delete. */
 import type { ReactElement } from 'react';
-import { useEffect, useRef, useState } from 'react';
-import type { CellValue, Command, Field, TableRecord } from '../core/types';
+import { useEffect, useRef } from 'react';
+import { usePanelDrafts } from '../hooks/usePanelDrafts';
+import type { PanelDrafts } from '../hooks/usePanelDrafts';
+import type { Command, Field, TableRecord } from '../core/types';
 import { readFormattedField } from './conversionText';
 import { Icon } from './Icon';
-import {
-  formatFieldDraft,
-  initialDrafts,
-  omitKey,
-  parseFieldDraft,
-  RecordFieldControl,
-} from './PhoneEditSheet';
+import { RecordFieldControl } from './PhoneEditSheet';
 
 /** Props for RecordPanel. */
 export interface RecordPanelProps {
@@ -23,67 +19,6 @@ export interface RecordPanelProps {
   readonly onSelectRecord: (recordId: string) => void;
   readonly onDelete: (recordId: string) => void;
   readonly onClose: () => void;
-}
-
-interface DraftState {
-  readonly recordId: string;
-  readonly values: Readonly<Record<string, CellValue>>;
-  readonly drafts: Readonly<Record<string, string>>;
-  readonly errors: Readonly<Record<string, string>>;
-}
-
-function syncDraftState(
-  prev: DraftState,
-  fields: readonly Field[],
-  record: TableRecord,
-): DraftState {
-  if (prev.recordId !== record.id) {
-    return {
-      recordId: record.id,
-      values: record.values,
-      drafts: initialDrafts(fields, record),
-      errors: {},
-    };
-  }
-  const drafts: Record<string, string> = { ...prev.drafts };
-  let errors: Record<string, string> = { ...prev.errors };
-  for (const field of fields) {
-    const val = record.values[field.id] ?? null;
-    if (val !== (prev.values[field.id] ?? null)) {
-      drafts[field.id] = formatFieldDraft(field, val);
-      errors = omitKey(errors, field.id);
-    }
-  }
-  return { recordId: record.id, values: record.values, drafts, errors };
-}
-
-function applyParsedField(
-  prev: DraftState,
-  field: Field,
-  record: TableRecord,
-  raw: string,
-): { readonly next: DraftState; readonly command: Command | null } {
-  const parsed = parseFieldDraft(field, raw);
-  if (!parsed.ok) {
-    return {
-      next: { ...prev, errors: { ...prev.errors, [field.id]: parsed.message } },
-      command: null,
-    };
-  }
-  const next: DraftState = {
-    ...prev,
-    drafts: { ...prev.drafts, [field.id]: formatFieldDraft(field, parsed.value) },
-    errors: omitKey(prev.errors, field.id),
-  };
-  const command: Command | null =
-    (record.values[field.id] ?? null) !== parsed.value
-      ? {
-          type: 'setCells',
-          label: `Edit ${field.name}`,
-          changes: [{ recordId: record.id, fieldId: field.id, value: parsed.value }],
-        }
-      : null;
-  return { next, command };
 }
 
 function usePanelEscape(disabled: boolean, onClose: () => void): void {
@@ -163,48 +98,7 @@ function PanelNav(props: {
   );
 }
 
-function usePanelDrafts(
-  fields: readonly Field[],
-  record: TableRecord,
-  run: (command: Command) => void,
-) {
-  const [state, setState] = useState<DraftState>(() => ({
-    recordId: record.id,
-    values: record.values,
-    drafts: initialDrafts(fields, record),
-    errors: {},
-  }));
-  if (state.recordId !== record.id || state.values !== record.values) {
-    setState((prev) => syncDraftState(prev, fields, record));
-  }
-  const commitField = (field: Field, rawOverride?: string): void => {
-    const { next, command } = applyParsedField(
-      state,
-      field,
-      record,
-      rawOverride ?? state.drafts[field.id] ?? '',
-    );
-    setState(next);
-    if (command) run(command);
-  };
-  const updateField = (field: Field, val: string): void => {
-    setState((prev) => ({
-      ...prev,
-      drafts: { ...prev.drafts, [field.id]: val },
-      errors: omitKey(prev.errors, field.id),
-    }));
-    if (field.type === 'select') commitField(field, val);
-  };
-  return { drafts: state.drafts, errors: state.errors, commitField, updateField };
-}
-
-function PanelFields(props: {
-  readonly fields: readonly Field[];
-  readonly drafts: Readonly<Record<string, string>>;
-  readonly errors: Readonly<Record<string, string>>;
-  readonly updateField: (field: Field, val: string) => void;
-  readonly commitField: (field: Field) => void;
-}): ReactElement {
+function PanelFields(props: PanelDrafts & { readonly fields: readonly Field[] }): ReactElement {
   return (
     <div className="record-panel-body">
       {props.fields.map((field) => (
@@ -222,6 +116,7 @@ function PanelFields(props: {
             props.commitField(field);
           }}
           onKeyDown={(e) => {
+            if (e.key === 'Escape' && props.revertField(field)) e.stopPropagation();
             if (e.key === 'Enter' && field.type !== 'select') {
               e.preventDefault();
               props.commitField(field);
@@ -240,6 +135,10 @@ export function RecordPanel(props: RecordPanelProps): ReactElement {
   const form = usePanelDrafts(fields, record, run);
   usePanelEscape(isGridEditing || isBlockedByOverlay, onClose);
   const title = readFormattedField(fields, record, 'job') || 'Untitled job';
+  const hasErrors = Object.keys(form.errors).length > 0;
+  const handleSelect = (recordId: string): void => {
+    if (!hasErrors) props.onSelectRecord(recordId);
+  };
   const handleDelete = (): void => {
     onDelete(record.id);
     onClose();
@@ -247,7 +146,7 @@ export function RecordPanel(props: RecordPanelProps): ReactElement {
   return (
     <aside className="record-panel" aria-labelledby="record-panel-title">
       <PanelHeader title={title} onClose={onClose} />
-      <PanelNav records={records} recordId={record.id} onSelectRecord={props.onSelectRecord} />
+      <PanelNav records={records} recordId={record.id} onSelectRecord={handleSelect} />
       <PanelFields fields={fields} {...form} />
       <div className="record-panel-footer">
         <button type="button" className="btn btn-danger" onClick={handleDelete}>

@@ -104,6 +104,11 @@
   position: relative;
 }
 
+.board-card-actions .popover-menu {
+  left: auto;
+  right: 0;
+}
+
 .move-menu-btn {
   height: 28px;
   padding: 0 var(--space-2);

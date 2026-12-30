@@ -174,9 +174,7 @@ class TableStoreController implements TableController {
   }
 
   private reloadFromOtherTab(isActive: () => boolean): void {
-    if (this.pendingSave || this.saveFailed) {
-      return;
-    }
+    if (this.pendingSave || this.saveFailed) return;
     loadDocument().then(
       (result) => {
         if (!isActive() || result.status !== 'ok' || this.pendingSave || this.saveFailed) {
@@ -188,6 +186,7 @@ class TableStoreController implements TableController {
         }
         this.history = createHistory(result.table);
         this.saveState = 'saved';
+        this.notice = 'Another tab changed this table. Undo starts again from here.';
         this.emit();
       },
       () => undefined,

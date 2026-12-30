@@ -43,7 +43,7 @@ export function GridFooter({ table, records, range }: GridFooterProps): ReactEle
     [range, records, table.fields],
   );
   const summaryText = summary
-    ? `Selected: ${String(summary.count)} cells, sum ${String(summary.sum)}`
+    ? `Selected: ${summary.count.toLocaleString('en-IN')} cells, sum ${String(summary.sum)}`
     : null;
 
   return (

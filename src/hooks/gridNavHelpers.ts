@@ -32,6 +32,8 @@ export interface UseGridNavOptions {
   readonly fields: readonly Field[];
   readonly records: readonly TableRecord[];
   readonly isPreviewing: boolean;
+  /** True when a search or filter may hide rows. */
+  readonly isFiltered: boolean;
   readonly run: (command: Command) => void;
   readonly onNotice: (message: string) => void;
 }

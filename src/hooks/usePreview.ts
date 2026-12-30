@@ -49,25 +49,28 @@ function useConvertingFlash(): {
 /** Computes a conversion plan on demand and runs the conversion command with animation state. */
 export function usePreview(options: UsePreviewOptions): PreviewController {
   const { table, isPhone, run, onConverted } = options;
-  const [previewFieldId, setPreviewFieldId] = useState<string | null>(null);
+  const [preview, setPreview] = useState<{ fieldId: string; table: Table } | null>(null);
   const [minutesAsHours, setMinutesAsHours] = useState(true);
   const { convertingFieldId, triggerFlash } = useConvertingFlash();
 
-  const targetField = previewFieldId
-    ? table.fields.find((f) => f.id === previewFieldId && f.type === 'text')
-    : undefined;
+  // Any change to the table, such as undo or a new row, makes the preview out of date.
+  if (preview && preview.table !== table) setPreview(null);
+  const targetField = table.fields.find((f) => f.id === preview?.fieldId && f.type === 'text');
   const plan = targetField ? planNumberConversion(table, targetField.id, { minutesAsHours }) : null;
 
-  const startPreview = useCallback((fieldId: string) => {
-    setMinutesAsHours(true);
-    setPreviewFieldId(fieldId);
-  }, []);
+  const startPreview = useCallback(
+    (fieldId: string) => {
+      setMinutesAsHours(true);
+      setPreview({ fieldId, table });
+    },
+    [table],
+  );
   const cancelPreview = useCallback(() => {
-    setPreviewFieldId(null);
+    setPreview(null);
   }, []);
   const confirmConvert = useCallback(() => {
     if (!plan) return;
-    setPreviewFieldId(null);
+    setPreview(null);
     run(conversionCommand(table, plan));
     triggerFlash(plan.fieldId);
     const msg = isPhone

@@ -98,9 +98,11 @@ function parseIsoDateParts(text: string): { year: number; month: number; day: nu
 
 /** Turns "5 Jan 2027", the way dates are shown and copied, back into 2027-01-05. */
 function shownDateToIso(text: string): string | null {
-  const [day = '', monthName = '', year = ''] = text.split(' ');
+  const [day = '', monthName = '', year = '', ...rest] = text.split(' ');
   const month = MONTH_NAMES.findIndex((name) => name.toLowerCase() === monthName.toLowerCase()) + 1;
-  return month === 0 ? null : `${year}-${String(month).padStart(2, '0')}-${day.padStart(2, '0')}`;
+  return month === 0 || rest.length > 0
+    ? null
+    : `${year}-${String(month).padStart(2, '0')}-${day.padStart(2, '0')}`;
 }
 
 function parseSelect(field: Field, trimmed: string): ParseResult {

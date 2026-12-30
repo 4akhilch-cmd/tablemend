@@ -39,6 +39,8 @@ export function useRoute(): RouteController {
   const [route, setRoute] = useState<Route>(readWindowRoute);
 
   useEffect(() => {
+    // An address that is not a real page becomes the page being shown.
+    applyHistoryUrl(formatRoute(readWindowRoute()), true);
     const onPopState = (): void => {
       setRoute(readWindowRoute());
     };

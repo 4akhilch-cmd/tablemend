@@ -97,6 +97,7 @@ function useGridEditing(
   setPinnedRecordId: (id: string | null) => void,
 ) {
   const [editing, setEditing] = useState<EditingCell | null>(null);
+  if (editing && !options.records.some((r) => r.id === editing.recordId)) setEditing(null);
   const commitDirectValue = useGridCommit(options, safeSelected, selectCell, setEditing);
   const startEdit = useStartEdit(options, selectCell, setPinnedRecordId, setEditing);
 
@@ -183,13 +184,9 @@ export function useGridNav(options: UseGridNavOptions): GridNavController {
   );
   const guarded = useGuardedSelection(rangeApi, Boolean(editApi.editing?.error));
   const clipApi = useGridClipboard({
-    fields: options.fields,
-    records: options.records,
+    ...options,
     range: rangeApi.range,
-    isPreviewing: options.isPreviewing,
     isEditing: Boolean(editApi.editing),
-    run: options.run,
-    onNotice: options.onNotice,
   });
   const handleCellKeyDown = useCellKeyHandler(
     options,

@@ -146,11 +146,14 @@ function useGridAndNewRow(options: {
     fields: options.store.table.fields,
     records,
     isPreviewing: options.isPreviewing,
+    isFiltered: options.store.view.search !== '' || options.store.view.filter !== null,
     run: options.store.run,
     onNotice: options.onNotice,
   });
   const newRow = useNewRow(nav.pinRow, options.opensSheet, options.onOpenRecord);
-  if (nav.pinnedRecordId !== pinnedId) setPinnedId(nav.pinnedRecordId);
+  // The row being edited stays visible, so a value that was not accepted can still be fixed.
+  const keepId = nav.editing?.recordId ?? nav.pinnedRecordId;
+  if (keepId !== pinnedId) setPinnedId(keepId);
   return { records, nav, newRow };
 }
 
@@ -161,7 +164,6 @@ function useViewAndPreview(
 ) {
   const { route, navigate } = useRoute();
   const preview = usePreview({ table: store.table, isPhone, run: store.run, onConverted });
-  const viewMode: ViewMode = route.view;
   const changeView = useCallback(
     (mode: ViewMode) => {
       preview.cancelPreview();
@@ -169,7 +171,7 @@ function useViewAndPreview(
     },
     [navigate, preview],
   );
-  return { route, navigate, preview, viewMode, changeView };
+  return { route, navigate, preview, viewMode: route.view, changeView };
 }
 
 /** Manages all workspace state: store, route, record panel, shortcuts dialog, notices, preview, and grid nav. */
