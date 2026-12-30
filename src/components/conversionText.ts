@@ -39,24 +39,51 @@ export function formatPreviewSummary(plan: ConversionPlan): string {
   if (cleared > 0) parts.push(plural(cleared, 'goes blank', 'go blank'));
   if (empty > 0) parts.push(plural(empty, 'is already blank', 'are already blank'));
   const base = parts.length > 0 ? `${parts.join(', ')}.` : 'No cells to convert.';
-  if (plan.mixedUnits.length < 2) return base;
+  if (plan.mixedUnits.length < 2 || plan.minutesAsHours) return base;
   return `${base} Mixes ${joinList(plan.mixedUnits)}: units are dropped, so the total will be off.`;
 }
 
-/** Splits a trimmed cell's original text so only the lost portion is struck through when simple. */
+function isDigit(ch: string | undefined): boolean {
+  return ch !== undefined && ch >= '0' && ch <= '9';
+}
+
+function findFirstDigitIndex(text: string): number {
+  for (let i = 0; i < text.length; i += 1) {
+    if (isDigit(text[i]) || (text[i] === '.' && isDigit(text[i + 1]))) return i;
+  }
+  return -1;
+}
+
+function scanNumberEnd(text: string, numStart: number): number {
+  let end = numStart;
+  while (end < text.length && (isDigit(text[end]) || text[end] === ',')) end += 1;
+  if (text[end] !== '.' || !isDigit(text[end + 1])) return end;
+  end += 1;
+  while (isDigit(text[end])) end += 1;
+  return end;
+}
+
+function findNumberBounds(text: string): { readonly start: number; readonly end: number } | null {
+  const numStart = findFirstDigitIndex(text);
+  if (numStart === -1) return null;
+  const hasLeadingMinus =
+    numStart > 0 && text[numStart - 1] === '-' && text.slice(0, numStart - 1).trim() === '';
+  return { start: hasLeadingMinus ? numStart - 1 : numStart, end: scanNumberEnd(text, numStart) };
+}
+
+/** Splits a trimmed cell's original text around its source number so only lost text is struck through. */
 export function splitLostText(before: string, after: number | null): DiffSplit {
   if (after === null) {
     return { beforeLost: before, kept: '', afterLost: '', simple: false };
   }
-  const needle = String(after);
-  const idx = before.indexOf(needle);
-  if (idx === -1) {
+  const bounds = findNumberBounds(before);
+  if (!bounds) {
     return { beforeLost: before, kept: '', afterLost: '', simple: false };
   }
   return {
-    beforeLost: before.slice(0, idx),
-    kept: needle,
-    afterLost: before.slice(idx + needle.length),
+    beforeLost: before.slice(0, bounds.start),
+    kept: before.slice(bounds.start, bounds.end),
+    afterLost: before.slice(bounds.end),
     simple: true,
   };
 }

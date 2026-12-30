@@ -40,7 +40,7 @@ function BeforeText({ row }: ConversionPreviewCellProps): ReactElement {
 /** Renders the before-and-after diff for a single cell during text-to-number conversion preview. */
 export function ConversionPreviewCell({ row }: ConversionPreviewCellProps): ReactElement {
   if (row.outcome === 'empty') {
-    return <span className="preview-blank-word">blank</span>;
+    return <span className="preview-already-blank">already blank</span>;
   }
 
   return (
