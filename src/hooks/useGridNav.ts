@@ -7,8 +7,14 @@ import {
 } from '../components/conversionText';
 import { parseCell } from '../core/cells';
 import type { CellValue, Field } from '../core/types';
-import type { EditingCell, GridPos, UseGridNavOptions } from './gridNavHelpers';
-import { clampIndex, dispatchGridKey, focusGridCellDom, rawValueForEdit } from './gridNavHelpers';
+import type { CommitMove, EditingCell, GridPos, UseGridNavOptions } from './gridNavHelpers';
+import {
+  clampIndex,
+  dispatchGridKey,
+  focusGridCellDom,
+  rawValueForEdit,
+  returnToInvalidInput,
+} from './gridNavHelpers';
 
 export type { EditingCell, GridPos, UseGridNavOptions } from './gridNavHelpers';
 
@@ -20,12 +26,12 @@ export interface GridNavController {
   readonly selectCell: (row: number, col: number, moveFocus?: boolean) => void;
   readonly startEdit: (row: number, col: number, initialRaw?: string) => void;
   readonly updateRaw: (raw: string) => void;
-  readonly commitEdit: (move?: 'down' | 'right') => void;
+  readonly commitEdit: (move?: CommitMove) => void;
   readonly commitDirectValue: (
     recordId: string,
     field: Field,
     value: CellValue,
-    move?: 'down' | 'right',
+    move?: CommitMove,
   ) => void;
   readonly cancelEdit: () => void;
   /** Keeps one row visible even if the filter would hide it; null lets go. */
@@ -42,7 +48,7 @@ function useGridCommit(
 ) {
   const { fields, records, run } = options;
   return useCallback(
-    (recordId: string, field: Field, value: CellValue, move?: 'down' | 'right') => {
+    (recordId: string, field: Field, value: CellValue, move?: CommitMove) => {
       const record = records.find((r) => r.id === recordId);
       setEditing(null);
       if ((record?.values[field.id] ?? null) !== value) {
@@ -52,6 +58,7 @@ function useGridCommit(
           changes: [{ recordId, fieldId: field.id, value }],
         });
       }
+      if (move === 'stay') return;
       const nextRow =
         move === 'down' ? clampIndex(safeSelected.row + 1, records.length) : safeSelected.row;
       const nextCol =
@@ -94,15 +101,17 @@ function useGridEditing(
   const startEdit = useStartEdit(options, selectCell, setPinnedRecordId, setEditing);
 
   const commitEdit = useCallback(
-    (move?: 'down' | 'right') => {
+    (move?: CommitMove) => {
       const field = editing ? options.fields.find((f) => f.id === editing.fieldId) : undefined;
       if (!editing || !field) {
         setEditing(null);
         return;
       }
       const parsed = parseCell(field, editing.raw);
-      if (!parsed.ok) setEditing({ ...editing, error: parsed.message });
-      else commitDirectValue(editing.recordId, field, parsed.value, move);
+      if (!parsed.ok) {
+        setEditing({ ...editing, error: parsed.message });
+        returnToInvalidInput();
+      } else commitDirectValue(editing.recordId, field, parsed.value, move);
     },
     [commitDirectValue, editing, options.fields],
   );
@@ -169,6 +178,14 @@ function useGridSelection(options: UseGridNavOptions) {
 export function useGridNav(options: UseGridNavOptions): GridNavController {
   const sel = useGridSelection(options);
   const editApi = useGridEditing(options, sel.safeSelected, sel.selectCell, sel.setPinnedRecordId);
+  const hasError = Boolean(editApi.editing?.error);
+  const selectBase = sel.selectCell;
+  const selectCell = useCallback(
+    (row: number, col: number, moveFocus?: boolean) => {
+      if (!hasError) selectBase(row, col, moveFocus);
+    },
+    [hasError, selectBase],
+  );
   const handlePasteText = useGridPaste(options, sel.safeSelected, Boolean(editApi.editing));
   const handleCellKeyDown = useCallback(
     (event: React.KeyboardEvent, row: number, col: number) => {
@@ -188,7 +205,7 @@ export function useGridNav(options: UseGridNavOptions): GridNavController {
   return {
     selected: sel.safeSelected,
     pinnedRecordId: sel.pinnedRecordId,
-    selectCell: sel.selectCell,
+    selectCell,
     pinRow: sel.setPinnedRecordId,
     handleCellKeyDown,
     handlePasteText,

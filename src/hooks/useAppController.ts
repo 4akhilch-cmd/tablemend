@@ -26,6 +26,17 @@ function createBlankRecord(fields: readonly Field[]): TableRecord {
   return { id, values };
 }
 
+function useNotices() {
+  const [uiNotice, setUiNotice] = useState<NoticeState | null>(null);
+  const onConverted = useCallback((text: string) => {
+    setUiNotice({ text, showUndo: true });
+  }, []);
+  const onNotice = useCallback((text: string) => {
+    setUiNotice({ text, showUndo: false });
+  }, []);
+  return { uiNotice, setUiNotice, onConverted, onNotice };
+}
+
 /** Manages all workspace state: store, view mode, shortcuts dialog, notices, preview, and grid nav. */
 export function useAppState(isPhone: boolean): ReturnType<typeof useInternalAppState> {
   return useInternalAppState(isPhone);
@@ -35,15 +46,13 @@ function useInternalAppState(isPhone: boolean) {
   const store = useTableStore();
   const [viewMode, setViewMode] = useState<ViewMode>('table');
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
-  const [uiNotice, setUiNotice] = useState<NoticeState | null>(null);
+  const { uiNotice, setUiNotice, onConverted, onNotice } = useNotices();
   const [pinnedId, setPinnedId] = useState<string | null>(null);
-  const onConverted = useCallback((text: string) => {
-    setUiNotice({ text, showUndo: true });
-  }, []);
-  const onNotice = useCallback((text: string) => {
-    setUiNotice({ text, showUndo: false });
-  }, []);
   const preview = usePreview({ table: store.table, isPhone, run: store.run, onConverted });
+  const changeView = (mode: ViewMode): void => {
+    preview.cancelPreview();
+    setViewMode(mode);
+  };
   const records = useMemo(
     () => visibleRecords(store.table, store.view, pinnedId ?? undefined),
     [pinnedId, store.table, store.view],
@@ -60,7 +69,7 @@ function useInternalAppState(isPhone: boolean) {
   return {
     store,
     viewMode,
-    setViewMode,
+    changeView,
     shortcutsOpen,
     setShortcutsOpen,
     uiNotice,

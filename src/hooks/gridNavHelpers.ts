@@ -8,6 +8,9 @@ export interface GridPos {
   readonly col: number;
 }
 
+/** Where the selection goes after an edit is saved. */
+export type CommitMove = 'down' | 'right' | 'stay';
+
 /** Active inline cell edit state. */
 export interface EditingCell {
   readonly recordId: string;
@@ -43,6 +46,15 @@ export function focusGridCellDom(row: number, col: number): void {
     document
       .querySelector<HTMLElement>(`[data-grid-cell="${String(row)}-${String(col)}"]`)
       ?.focus();
+  });
+}
+
+/** After a click on another cell, goes back to the input whose value was not accepted. */
+export function returnToInvalidInput(): void {
+  window.requestAnimationFrame(() => {
+    if (document.activeElement?.closest('.data-grid')) {
+      document.querySelector<HTMLElement>('.cell-input')?.focus();
+    }
   });
 }
 

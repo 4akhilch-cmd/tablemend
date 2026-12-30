@@ -92,7 +92,7 @@ function AppHeader(props: {
         {...shared}
         tableName={store.table.name}
         viewMode={state.viewMode}
-        onChangeView={state.setViewMode}
+        onChangeView={state.changeView}
         onOpenShortcuts={() => {
           state.setShortcutsOpen(true);
         }}

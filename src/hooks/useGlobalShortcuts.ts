@@ -18,6 +18,11 @@ function isEditableElement(target: EventTarget | null): boolean {
   return tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || target.isContentEditable;
 }
 
+function isBlockedByDialog(event: KeyboardEvent, handlers: GlobalShortcutHandlers): boolean {
+  if (handlers.isShortcutsOpen) return event.key !== '?';
+  return document.querySelector('[aria-modal="true"]') !== null;
+}
+
 function handleModKey(event: KeyboardEvent, handlers: GlobalShortcutHandlers): boolean {
   const key = event.key.toLowerCase();
   if (key === 'z' && !event.shiftKey) {
@@ -57,7 +62,8 @@ function dispatchGlobalKey(event: KeyboardEvent, handlers: GlobalShortcutHandler
     handlers.onEscape();
     return;
   }
-  if (isEditableElement(event.target)) return;
+  // An open dialog owns the keyboard; only its own closing keys pass.
+  if (isEditableElement(event.target) || isBlockedByDialog(event, handlers)) return;
   if ((event.ctrlKey || event.metaKey) && handleModKey(event, handlers)) return;
   handlePlainKey(event, handlers);
 }

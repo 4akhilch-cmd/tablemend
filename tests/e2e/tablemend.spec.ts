@@ -117,6 +117,36 @@ test.describe('Tablemend core workflows', () => {
     await expect(opener).toBeFocused();
   });
 
+  test('switching to the board closes the preview', async ({ page }) => {
+    await page.goto('/');
+    await page.getByRole('button', { name: 'Turn into numbers' }).click();
+    await expect(page.getByRole('region', { name: 'Number conversion preview' })).toBeVisible();
+    await page.getByRole('tab', { name: 'Board' }).click();
+    await expect(page.getByRole('region', { name: 'Number conversion preview' })).toHaveCount(0);
+  });
+
+  test('clicking away saves a good value and holds a bad one', async ({ page }, testInfo) => {
+    test.skip(testInfo.project.name !== 'desktop', 'Grid editing is for larger screens');
+    await page.goto('/');
+    await page.getByRole('button', { name: 'Turn into numbers' }).click();
+    await page.getByRole('button', { name: 'Convert column' }).click();
+    const time = page.locator('[data-grid-cell="0-3"]');
+    const other = page.locator('[data-grid-cell="4-2"]');
+    await time.dblclick();
+    await page.locator('.cell-input').fill('7');
+    await other.click();
+    await expect(time).toHaveText('7');
+    await expect(other).toBeFocused();
+    await time.dblclick();
+    await page.locator('.cell-input').fill('soon');
+    await other.click();
+    await expect(page.getByRole('alert')).toBeVisible();
+    await expect(page.locator('.cell-input')).toBeFocused();
+    await page.keyboard.press('Escape');
+    await expect(time).toHaveText('7');
+    await expect(time).toBeFocused();
+  });
+
   test('a dropped card moves and stops looking dragged', async ({ page }, testInfo) => {
     test.skip(testInfo.project.name !== 'desktop', 'Phones use Move to');
     await page.goto('/');

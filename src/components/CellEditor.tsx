@@ -1,4 +1,5 @@
 /** @file Inline cell editors for text, number, date, and select fields inside the desktop grid. */
+import type { CommitMove } from '../hooks/gridNavHelpers';
 import type { KeyboardEvent, ReactElement } from 'react';
 import { useEffect, useRef, useState } from 'react';
 import type { CellValue, Field, SelectOption } from '../core/types';
@@ -10,8 +11,8 @@ export interface CellEditorProps {
   readonly raw: string;
   readonly error: string | null;
   readonly onChangeRaw: (raw: string) => void;
-  readonly onCommit: (move?: 'down' | 'right') => void;
-  readonly onCommitDirect: (value: CellValue, move?: 'down' | 'right') => void;
+  readonly onCommit: (move?: CommitMove) => void;
+  readonly onCommitDirect: (value: CellValue, move?: CommitMove) => void;
   readonly onCancel: () => void;
 }
 
@@ -21,7 +22,7 @@ function handleListboxKey(
     readonly options: readonly SelectOption[];
     readonly activeIdx: number;
     readonly setActiveIdx: (fn: (i: number) => number) => void;
-    readonly onCommitDirect: (value: CellValue, move?: 'down' | 'right') => void;
+    readonly onCommitDirect: (value: CellValue, move?: CommitMove) => void;
     readonly onCancel: () => void;
   },
 ): void {
@@ -70,7 +71,7 @@ function SelectOptionRow(props: {
 function SelectListbox(props: {
   readonly field: Field;
   readonly raw: string;
-  readonly onCommitDirect: (value: CellValue, move?: 'down' | 'right') => void;
+  readonly onCommitDirect: (value: CellValue, move?: CommitMove) => void;
   readonly onCancel: () => void;
 }): ReactElement {
   const { field, raw, onCommitDirect, onCancel } = props;
@@ -111,7 +112,7 @@ function SelectListbox(props: {
 
 function handleInputKey(
   e: KeyboardEvent<HTMLInputElement>,
-  onCommit: (move?: 'down' | 'right') => void,
+  onCommit: (move?: CommitMove) => void,
   onCancel: () => void,
 ): void {
   if (e.key === 'Enter') {
@@ -156,7 +157,7 @@ function TextCellEditor(props: CellEditorProps): ReactElement {
           handleInputKey(e, onCommit, onCancel);
         }}
         onBlur={() => {
-          onCommit();
+          onCommit('stay');
         }}
       />
       {error && (

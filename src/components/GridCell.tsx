@@ -1,4 +1,5 @@
 /** @file Single grid cell supporting selection, roving focus, inline editing, and conversion preview. */
+import type { CommitMove } from '../hooks/gridNavHelpers';
 import type { KeyboardEvent, ReactElement } from 'react';
 import { formatCell } from '../core/cells';
 import type { CellValue, ConversionRow, Field, TableRecord } from '../core/types';
@@ -19,8 +20,8 @@ export interface GridCellProps {
   readonly onSelect: (row: number, col: number, moveFocus?: boolean) => void;
   readonly onStartEdit: (row: number, col: number) => void;
   readonly onUpdateRaw: (raw: string) => void;
-  readonly onCommitEdit: (move?: 'down' | 'right') => void;
-  readonly onCommitDirect: (value: CellValue, move?: 'down' | 'right') => void;
+  readonly onCommitEdit: (move?: CommitMove) => void;
+  readonly onCommitDirect: (value: CellValue, move?: CommitMove) => void;
   readonly onCancelEdit: () => void;
   readonly onKeyDown: (event: KeyboardEvent, row: number, col: number) => void;
 }
