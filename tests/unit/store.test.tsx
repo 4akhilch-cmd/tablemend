@@ -283,4 +283,50 @@ describe('useTableStore', () => {
       expect(failedHook.result.current.saveState).toBe('failed');
     });
   });
+
+  it('keeps undo when another tab only searched, and Retry reads again after a failed load', async () => {
+    let tabCallback: (() => void) | null = null;
+    const loadSpy = vi
+      .spyOn(storage, 'loadDocument')
+      .mockRejectedValueOnce(new Error('blocked'))
+      .mockResolvedValueOnce({ status: 'ok', table: sampleTable(), view: EMPTY_VIEW });
+    const saveSpy = vi.spyOn(storage, 'saveDocument').mockResolvedValue(undefined);
+    vi.spyOn(storage, 'subscribeToOtherTabs').mockImplementation((cb) => {
+      tabCallback = cb;
+      return () => undefined;
+    });
+    const { result } = renderHook(() => useTableStore());
+    await waitFor(() => {
+      expect(result.current.saveState).toBe('failed');
+    });
+    act(() => {
+      result.current.retrySave();
+    });
+    await waitFor(() => {
+      expect(result.current.saveState).toBe('saved');
+    });
+    expect(saveSpy).not.toHaveBeenCalled();
+
+    act(() => {
+      result.current.run({
+        type: 'setCells',
+        label: 'Edit Job',
+        changes: [{ recordId: 'rec-1', fieldId: 'job', value: 'New name' }],
+      });
+    });
+    await waitFor(() => {
+      expect(result.current.saveState).toBe('saved');
+    });
+    loadSpy.mockResolvedValueOnce({
+      status: 'ok',
+      table: result.current.table,
+      view: { ...EMPTY_VIEW, search: 'drill' },
+    });
+    await act(async () => {
+      tabCallback?.();
+      await Promise.resolve();
+    });
+    expect(result.current.canUndo).toBe(true);
+    expect(result.current.view.search).toBe('');
+  });
 });

@@ -48,8 +48,7 @@ function shouldForceStorageFailure(): boolean {
 function removalNotice(table: Table, command: Extract<Command, { type: 'removeRecords' }>): string {
   const toRemove = new Set(command.recordIds);
   const count = table.records.filter((record) => toRemove.has(record.id)).length;
-  const noun = count === 1 ? 'row' : 'rows';
-  return `Deleted ${String(count)} ${noun}.`;
+  return `Deleted ${String(count)} ${count === 1 ? 'row' : 'rows'}.`;
 }
 
 function makeSnapshot(
@@ -83,6 +82,7 @@ class TableStoreController implements TableController {
   private dirty = false;
   private pendingSave = false;
   private saveFailed = false;
+  private loadFailed = false;
   private revision = 0;
   private timer: ReturnType<typeof setTimeout> | null = null;
 
@@ -136,9 +136,11 @@ class TableStoreController implements TableController {
         }
       },
       () => {
-        this.saveFailed = true;
-        this.saveState = 'failed';
-        this.emit();
+        if (this.revision === targetRevision) {
+          this.saveFailed = true;
+          this.saveState = 'failed';
+          this.emit();
+        }
       },
     );
   };
@@ -155,12 +157,15 @@ class TableStoreController implements TableController {
         } else if (result.status === 'damaged') {
           this.notice = DAMAGED_NOTICE;
         }
+        this.saveFailed = false;
+        this.loadFailed = false;
         this.saveState = 'saved';
         this.emit();
       },
       () => {
         if (isActive() && !this.dirty) {
           this.saveFailed = true;
+          this.loadFailed = true;
           this.saveState = 'failed';
           this.emit();
         }
@@ -177,8 +182,11 @@ class TableStoreController implements TableController {
         if (!isActive() || result.status !== 'ok' || this.pendingSave || this.saveFailed) {
           return;
         }
+        // Searching in another tab saves too. Only a changed table may replace the undo list.
+        if (JSON.stringify(result.table) === JSON.stringify(this.history.table)) {
+          return;
+        }
         this.history = createHistory(result.table);
-        this.view = result.view;
         this.saveState = 'saved';
         this.emit();
       },
@@ -249,6 +257,11 @@ class TableStoreController implements TableController {
   };
 
   retrySave = (): void => {
+    // Nothing was read and nothing was edited: read again instead of saving the sample over it.
+    if (this.loadFailed && !this.dirty) {
+      this.loadInitial(() => true);
+      return;
+    }
     this.flushSave();
   };
 
