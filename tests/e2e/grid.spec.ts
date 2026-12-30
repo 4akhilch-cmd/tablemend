@@ -282,3 +282,14 @@ test.describe('Grid range, clipboard, and 1,000-row windowing', () => {
     expect(errors).toEqual([]);
   });
 });
+
+test('fast Shift+arrow presses are never lost', async ({ page }, testInfo) => {
+  test.skip(testInfo.project.name !== 'desktop', 'Grid is desktop only');
+  await page.goto('/');
+  for (let round = 0; round < 5; round += 1) {
+    await page.locator('[data-grid-cell="2-2"]').click();
+    for (let press = 0; press < 4; press += 1) await page.keyboard.press('Shift+ArrowDown');
+    await page.keyboard.press('Shift+ArrowRight');
+    await expect(page.locator('td[aria-selected="true"]')).toHaveCount(10);
+  }
+});

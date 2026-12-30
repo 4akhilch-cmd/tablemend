@@ -92,15 +92,17 @@ export function focusGridCellDom(row: number, col: number): void {
   const scroller = document.querySelector<HTMLElement>('.grid-scroll');
   if (scroller) scrollCellIntoView(scroller, row, col);
   const selector = `[data-grid-cell="${String(row)}-${String(col)}"]`;
+  const focusNow = (): boolean => {
+    if (document.activeElement?.closest('.cell-editor-wrap')) return false;
+    const cell = document.querySelector<HTMLElement>(selector);
+    cell?.focus({ preventScroll: true });
+    return cell !== null;
+  };
+  // At once, so the next key press starts from this cell even when keys come fast.
+  if (focusNow()) return;
   const attempt = (left: number): void => {
     window.requestAnimationFrame(() => {
-      if (document.activeElement?.closest('.cell-editor-wrap')) return;
-      const cell = document.querySelector<HTMLElement>(selector);
-      if (cell) {
-        cell.focus({ preventScroll: true });
-      } else if (left > 1) {
-        attempt(left - 1);
-      }
+      if (!focusNow() && left > 1) attempt(left - 1);
     });
   };
   attempt(MAX_FOCUS_FRAMES);
