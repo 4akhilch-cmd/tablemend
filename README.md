@@ -38,7 +38,7 @@ Table apps can change a text column to numbers by keeping the first number they 
 
 ## Not included
 
-Form view, range selection, accounts, a server, formulas, sharing and dark mode.
+Converting any column except Time needed, form view, range selection, accounts, a server, formulas, sharing and dark mode.
 
 ## Run it
 

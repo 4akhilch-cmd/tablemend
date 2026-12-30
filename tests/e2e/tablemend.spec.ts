@@ -100,6 +100,23 @@ test.describe('Tablemend core workflows', () => {
     await expect(page.locator('[data-grid-cell="13-0"]')).toHaveCSS('outline-offset', '-2px');
   });
 
+  test('Tab stays inside an open dialog and focus returns', async ({ page }, testInfo) => {
+    await page.goto('/');
+    const isPhone = testInfo.project.name === 'phone-390';
+    const opener = isPhone
+      ? page.getByRole('button', { name: /Replace band saw blade guard/ })
+      : page.getByRole('button', { name: /shortcuts/i });
+    await opener.click();
+    const dialog = page.getByRole('dialog');
+    await expect(dialog).toBeVisible();
+    for (let i = 0; i < 12; i += 1) {
+      await page.keyboard.press('Tab');
+      expect(await dialog.evaluate((el) => el.contains(document.activeElement))).toBe(true);
+    }
+    await page.keyboard.press('Escape');
+    await expect(opener).toBeFocused();
+  });
+
   test('a dropped card moves and stops looking dragged', async ({ page }, testInfo) => {
     test.skip(testInfo.project.name !== 'desktop', 'Phones use Move to');
     await page.goto('/');

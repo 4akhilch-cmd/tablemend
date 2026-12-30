@@ -10,15 +10,18 @@ export interface NewRowController {
 }
 
 /** Keeps a new row visible under any filter, then focuses it in the grid or opens it on a phone. */
-export function useNewRow(pinRow: (recordId: string) => void): NewRowController {
+export function useNewRow(
+  pinRow: (recordId: string) => void,
+  opensSheet: boolean,
+): NewRowController {
   const [newRowId, setNewRowId] = useState<string | null>(null);
   const showNewRow = useCallback(
     (recordId: string) => {
       pinRow(recordId);
-      setNewRowId(recordId);
-      focusNewRowDom(recordId);
+      if (opensSheet) setNewRowId(recordId);
+      else focusNewRowDom(recordId);
     },
-    [pinRow],
+    [opensSheet, pinRow],
   );
   const forgetNewRow = useCallback(() => {
     setNewRowId(null);

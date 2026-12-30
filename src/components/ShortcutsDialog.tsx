@@ -1,6 +1,7 @@
 /** @file Keyboard shortcuts reference modal dialog. */
 import type { ReactElement } from 'react';
 import { Fragment, useEffect, useRef } from 'react';
+import { useModalFocus } from '../hooks/useModalFocus';
 import { Icon } from './Icon';
 
 /** Props for ShortcutsDialog. */
@@ -23,10 +24,25 @@ const SHORTCUTS: readonly (readonly [string, string])[] = [
   ['?', 'Open or close shortcuts'],
 ];
 
+function ShortcutList(): ReactElement {
+  return (
+    <dl className="shortcut-list">
+      {SHORTCUTS.map(([keys, desc]) => (
+        <Fragment key={keys}>
+          <dt>{keys}</dt>
+          <dd>{desc}</dd>
+        </Fragment>
+      ))}
+    </dl>
+  );
+}
+
 /** Renders an accessible modal listing all keyboard shortcuts. */
 export function ShortcutsDialog({ onClose }: ShortcutsDialogProps): ReactElement {
   const closeRef = useRef<HTMLButtonElement>(null);
 
+  const boxRef = useRef<HTMLDivElement>(null);
+  useModalFocus(boxRef);
   useEffect(() => {
     closeRef.current?.focus();
   }, []);
@@ -39,7 +55,13 @@ export function ShortcutsDialog({ onClose }: ShortcutsDialogProps): ReactElement
         if (e.target === e.currentTarget) onClose();
       }}
     >
-      <div className="dialog-box" role="dialog" aria-modal="true" aria-labelledby="shortcuts-title">
+      <div
+        ref={boxRef}
+        className="dialog-box"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="shortcuts-title"
+      >
         <div className="dialog-header">
           <h2 id="shortcuts-title" className="dialog-title">
             Keyboard shortcuts
@@ -54,14 +76,7 @@ export function ShortcutsDialog({ onClose }: ShortcutsDialogProps): ReactElement
             <Icon name="close" />
           </button>
         </div>
-        <dl className="shortcut-list">
-          {SHORTCUTS.map(([keys, desc]) => (
-            <Fragment key={keys}>
-              <dt>{keys}</dt>
-              <dd>{desc}</dd>
-            </Fragment>
-          ))}
-        </dl>
+        <ShortcutList />
       </div>
     </div>
   );

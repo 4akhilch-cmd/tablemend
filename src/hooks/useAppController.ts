@@ -55,7 +55,7 @@ function useInternalAppState(isPhone: boolean) {
     run: store.run,
     onNotice,
   });
-  const newRow = useNewRow(nav.pinRow);
+  const newRow = useNewRow(nav.pinRow, isPhone && viewMode === 'table');
   if (nav.pinnedRecordId !== pinnedId) setPinnedId(nav.pinnedRecordId);
   return {
     store,

@@ -3,6 +3,7 @@ import type { ReactElement } from 'react';
 import { useEffect, useRef, useState } from 'react';
 import { formatCell, parseCell } from '../core/cells';
 import type { CellChange, Command, Field, TableRecord } from '../core/types';
+import { useModalFocus } from '../hooks/useModalFocus';
 import { Icon } from './Icon';
 
 /** Props for PhoneEditSheet. */
@@ -179,12 +180,25 @@ function SheetBody(props: {
   );
 }
 
+function SheetFooter({ onDelete }: { readonly onDelete: () => void }): ReactElement {
+  return (
+    <div className="edit-sheet-footer">
+      <button type="button" className="btn btn-danger" onClick={onDelete}>
+        <Icon name="trash" />
+        Delete row
+      </button>
+    </div>
+  );
+}
+
 /** Renders a full-screen mobile edit sheet for one record, validating all fields before saving. */
 export function PhoneEditSheet(props: PhoneEditSheetProps): ReactElement {
   const { record, fields, run, onDelete, onClose } = props;
   const [drafts, setDrafts] = useState<Record<string, string>>(() => initialDrafts(fields, record));
   const [errors, setErrors] = useState<Record<string, string>>({});
+  const sheetRef = useRef<HTMLDivElement>(null);
   useSheetEscape(onClose);
+  useModalFocus(sheetRef);
 
   const handleSave = (): void => {
     const { changes, errors: nextErrors } = collectSheetChanges(fields, record, drafts);
@@ -201,22 +215,21 @@ export function PhoneEditSheet(props: PhoneEditSheetProps): ReactElement {
   };
 
   return (
-    <div className="edit-sheet" role="dialog" aria-modal="true" aria-labelledby="edit-sheet-title">
+    <div
+      ref={sheetRef}
+      className="edit-sheet"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="edit-sheet-title"
+    >
       <SheetHeader onClose={onClose} onSave={handleSave} />
       <SheetBody fields={fields} drafts={drafts} errors={errors} onUpdateField={updateField} />
-      <div className="edit-sheet-footer">
-        <button
-          type="button"
-          className="btn btn-danger"
-          onClick={() => {
-            onDelete(record.id);
-            onClose();
-          }}
-        >
-          <Icon name="trash" />
-          Delete row
-        </button>
-      </div>
+      <SheetFooter
+        onDelete={() => {
+          onDelete(record.id);
+          onClose();
+        }}
+      />
     </div>
   );
 }
