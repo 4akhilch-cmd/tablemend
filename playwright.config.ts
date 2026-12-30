@@ -4,7 +4,7 @@
  */
 import { defineConfig, devices } from '@playwright/test';
 
-const PORT = 4187;
+const PORT = Number(process.env['PORT'] ?? 4187);
 const BASE_URL = `http://127.0.0.1:${String(PORT)}`;
 const MOBILE_WIDTH = 390;
 const MOBILE_HEIGHT = 844;
