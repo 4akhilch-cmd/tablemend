@@ -1,0 +1,47 @@
+/* Workshop job sheet design tokens: calm, exact, dense. */
+:root {
+  --paper: #fbfbf8;
+  --canvas: #eceee8;
+  --ink: #1c211e;
+  --muted: #59625c;
+  --line: #d5d9d0;
+  --line-strong: #b9c0b2;
+  --accent: #0b6257;
+  --accent-hover: #084d44;
+  --accent-ink: #fbfbf8;
+  --accent-tint: #e3f0ee;
+  --changed: #fff0b3;
+  --changed-ink: #473600;
+  --blank: #fadcd6;
+  --blank-ink: #8a2a1b;
+
+  /* Select option tints: all >= 4.5:1 contrast with their text colour. */
+  --tone-grey-bg: #e8eae5;
+  --tone-grey-ink: #2b312d;
+  --tone-amber-bg: #f6e7c1;
+  --tone-amber-ink: #543900;
+  --tone-blue-bg: #dbe9f5;
+  --tone-blue-ink: #163e61;
+  --tone-green-bg: #d9ede1;
+  --tone-green-ink: #154a2d;
+
+  --font-sans: 'Schibsted Grotesk Variable', system-ui, -apple-system, sans-serif;
+  --text-title: 20px;
+  --text-body: 14px;
+  --text-label: 12px;
+  --text-input-mobile: 16px;
+
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 20px;
+  --space-6: 24px;
+
+  --radius: 4px;
+  --row-height: 36px;
+  --shadow-popover: 0 4px 12px rgba(28, 33, 30, 0.14);
+  --shadow-dialog: 0 8px 24px rgba(28, 33, 30, 0.2);
+
+  --convert-duration: 220ms;
+}

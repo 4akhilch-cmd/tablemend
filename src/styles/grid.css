@@ -1,0 +1,438 @@
+/* Desktop spreadsheet grid: sticky header, sticky first column, 36px rows, in-place conversion preview. */
+.grid-scroll {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: auto;
+  background: var(--paper);
+  position: relative;
+}
+
+.data-grid {
+  width: 100%;
+  min-width: 780px;
+  border-collapse: separate;
+  border-spacing: 0;
+  table-layout: fixed;
+  background: var(--paper);
+}
+
+.data-grid th,
+.data-grid td {
+  border-right: 1px solid var(--line);
+  border-bottom: 1px solid var(--line);
+  padding: 0 var(--space-2);
+  height: var(--row-height);
+  vertical-align: middle;
+  font-size: var(--text-body);
+  background: var(--paper);
+}
+
+.data-grid thead th {
+  position: sticky;
+  top: 0;
+  z-index: 3;
+  background: var(--canvas);
+  color: var(--muted);
+  font-size: var(--text-label);
+  font-weight: 600;
+  text-align: left;
+  height: 40px;
+  border-bottom: 1px solid var(--line-strong);
+}
+
+.col-rownum {
+  width: 56px;
+}
+
+.col-job {
+  width: 30%;
+}
+
+.col-status {
+  width: 15%;
+}
+
+.col-owner {
+  width: 13%;
+}
+
+.col-time {
+  width: 24%;
+}
+
+.col-time-preview {
+  width: 32%;
+}
+
+.col-due {
+  width: 14%;
+}
+
+/* Sticky row number + first data column */
+.sticky-rownum {
+  position: sticky;
+  left: 0;
+  z-index: 2;
+  width: 56px;
+  min-width: 56px;
+  max-width: 56px;
+  background: var(--paper);
+  text-align: right;
+  color: var(--muted);
+  font-size: var(--text-label);
+  padding-right: var(--space-1);
+}
+
+.sticky-rownum:has(.popover-menu) {
+  z-index: 20;
+}
+
+.sticky-first {
+  position: sticky;
+  left: 56px;
+  z-index: 2;
+  background: var(--paper);
+  border-right: 2px solid var(--line-strong);
+}
+
+.data-grid thead .sticky-rownum,
+.data-grid thead .sticky-first {
+  z-index: 5;
+  background: var(--canvas);
+}
+
+.data-grid tfoot .sticky-rownum,
+.data-grid tfoot .sticky-first {
+  z-index: 4;
+  background: var(--canvas);
+}
+
+/* Header content & prominent "Turn into numbers" button */
+.th-inner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+
+.convert-trigger {
+  height: 26px;
+  padding: 0 var(--space-2);
+  font-size: var(--text-label);
+  font-weight: 600;
+  background: var(--accent);
+  color: var(--accent-ink);
+  border: 1px solid var(--accent);
+  border-radius: var(--radius);
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.convert-trigger:hover {
+  background: var(--accent-hover);
+}
+
+/* Row number + row menu */
+.rownum-wrap {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 2px;
+}
+
+.row-menu-wrap {
+  position: relative;
+  display: inline-flex;
+}
+
+.row-menu-btn {
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius);
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.row-menu-btn:hover {
+  background: var(--canvas);
+  color: var(--ink);
+}
+
+.popover-menu,
+.select-listbox {
+  position: absolute;
+  top: 100%;
+  left: 0;
+  margin-top: 2px;
+  padding: var(--space-1);
+  background: var(--paper);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow-popover);
+}
+
+.popover-menu {
+  z-index: 25;
+  min-width: 140px;
+}
+
+.popover-item {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-1) var(--space-2);
+  border: 0;
+  border-radius: var(--radius);
+  background: transparent;
+  color: var(--ink);
+  font-size: var(--text-body);
+  text-align: left;
+  cursor: pointer;
+}
+
+.popover-item:hover,
+.popover-item:focus-visible {
+  background: var(--canvas);
+}
+
+.popover-item-danger {
+  color: var(--blank-ink);
+}
+
+/* Grid cells */
+.grid-cell {
+  cursor: default;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.grid-cell:not(.sticky-first) {
+  position: relative;
+}
+
+.grid-cell-num {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.grid-cell-selected {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+  z-index: 1;
+}
+
+.grid-cell-editing {
+  padding: 0;
+  overflow: visible;
+  z-index: 10;
+}
+
+.cell-text {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.cell-editor-wrap {
+  position: relative;
+  width: 100%;
+  height: 100%;
+}
+
+.cell-input {
+  width: 100%;
+  height: 100%;
+  border: 2px solid var(--accent);
+  border-radius: 0;
+  padding: 0 var(--space-2);
+  background: var(--paper);
+  color: var(--ink);
+  font-size: var(--text-body);
+}
+
+.cell-input[aria-invalid='true'] {
+  border-color: var(--blank-ink);
+}
+
+.cell-error {
+  position: absolute;
+  top: 100%;
+  left: 0;
+  z-index: 30;
+  min-width: 220px;
+  margin-top: 2px;
+  padding: var(--space-1) var(--space-2);
+  background: var(--blank);
+  color: var(--blank-ink);
+  border: 1px solid var(--blank-ink);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow-popover);
+  font-size: var(--text-label);
+  white-space: normal;
+}
+
+.select-listbox {
+  z-index: 30;
+  min-width: 180px;
+  margin-bottom: 0;
+  list-style: none;
+}
+
+.select-option {
+  display: flex;
+  align-items: center;
+  padding: var(--space-1) var(--space-2);
+  border-radius: var(--radius);
+  cursor: pointer;
+}
+
+.select-option[aria-selected='true'],
+.select-option:hover {
+  background: var(--accent-tint);
+}
+
+/* Preview cells */
+.data-grid td.cell-preview-trimmed,
+.cell-preview-trimmed {
+  background: var(--changed);
+  color: var(--changed-ink);
+}
+
+.data-grid td.cell-preview-cleared,
+.cell-preview-cleared {
+  background: var(--blank);
+  color: var(--blank-ink);
+}
+
+.preview-diff {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.preview-before {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  min-width: 0;
+}
+
+.preview-lost {
+  text-decoration: line-through;
+}
+
+.preview-arrow {
+  display: inline-flex;
+  flex-shrink: 0;
+  color: var(--muted);
+}
+
+.preview-after {
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+  flex-shrink: 0;
+}
+
+.preview-blank-word {
+  font-weight: 600;
+  color: var(--blank-ink);
+  flex-shrink: 0;
+}
+
+/* Conversion settle animation: 220ms fade/slide, staggered 15ms per row up to 200ms */
+@keyframes numberSettle {
+  0% {
+    opacity: 0.35;
+    transform: translateX(-18px);
+  }
+  100% {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+.cell-converting .cell-text {
+  animation: numberSettle var(--convert-duration) ease-out both;
+}
+
+.data-grid tbody tr:nth-child(2) .cell-converting .cell-text {
+  animation-delay: 15ms;
+}
+.data-grid tbody tr:nth-child(3) .cell-converting .cell-text {
+  animation-delay: 30ms;
+}
+.data-grid tbody tr:nth-child(4) .cell-converting .cell-text {
+  animation-delay: 45ms;
+}
+.data-grid tbody tr:nth-child(5) .cell-converting .cell-text {
+  animation-delay: 60ms;
+}
+.data-grid tbody tr:nth-child(6) .cell-converting .cell-text {
+  animation-delay: 75ms;
+}
+.data-grid tbody tr:nth-child(7) .cell-converting .cell-text {
+  animation-delay: 90ms;
+}
+.data-grid tbody tr:nth-child(8) .cell-converting .cell-text {
+  animation-delay: 105ms;
+}
+.data-grid tbody tr:nth-child(9) .cell-converting .cell-text {
+  animation-delay: 120ms;
+}
+.data-grid tbody tr:nth-child(10) .cell-converting .cell-text {
+  animation-delay: 135ms;
+}
+.data-grid tbody tr:nth-child(11) .cell-converting .cell-text {
+  animation-delay: 150ms;
+}
+.data-grid tbody tr:nth-child(12) .cell-converting .cell-text {
+  animation-delay: 165ms;
+}
+.data-grid tbody tr:nth-child(13) .cell-converting .cell-text {
+  animation-delay: 180ms;
+}
+.data-grid tbody tr:nth-child(14) .cell-converting .cell-text {
+  animation-delay: 195ms;
+}
+.data-grid tbody tr:nth-child(n + 15) .cell-converting .cell-text {
+  animation-delay: 200ms;
+}
+
+/* Grid footer */
+.data-grid tfoot td {
+  position: sticky;
+  bottom: 0;
+  z-index: 3;
+  background: var(--canvas);
+  border-top: 1px solid var(--line-strong);
+  border-bottom: 0;
+  font-size: var(--text-label);
+  color: var(--muted);
+  font-weight: 500;
+}
+
+.footer-total {
+  text-align: right;
+  color: var(--ink);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Skeleton rows */
+.skeleton-bar {
+  display: block;
+  height: 12px;
+  border-radius: 2px;
+  background: var(--canvas);
+}

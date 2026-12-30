@@ -1,0 +1,68 @@
+/** @file Keyboard shortcuts reference modal dialog. */
+import type { ReactElement } from 'react';
+import { Fragment, useEffect, useRef } from 'react';
+import { Icon } from './Icon';
+
+/** Props for ShortcutsDialog. */
+export interface ShortcutsDialogProps {
+  readonly onClose: () => void;
+}
+
+const SHORTCUTS: readonly (readonly [string, string])[] = [
+  ['Arrows', 'Move between cells'],
+  ['Ctrl/Cmd + Arrows', 'Jump to edge of grid'],
+  ['Home / End', 'First or last column in row'],
+  ['Enter / F2', 'Edit selected cell'],
+  ['Tab / Enter', 'Save edit and move right or down'],
+  ['Esc', 'Cancel edit or conversion preview'],
+  ['Delete', 'Clear selected cell'],
+  ['Ctrl/Cmd + C / V', 'Copy cell or paste multiple lines'],
+  ['Ctrl/Cmd + Z', 'Undo last change'],
+  ['Ctrl/Cmd + Shift + Z', 'Redo change'],
+  ['Ctrl/Cmd + F or /', 'Focus search'],
+  ['?', 'Open or close shortcuts'],
+];
+
+/** Renders an accessible modal listing all keyboard shortcuts. */
+export function ShortcutsDialog({ onClose }: ShortcutsDialogProps): ReactElement {
+  const closeRef = useRef<HTMLButtonElement>(null);
+
+  useEffect(() => {
+    closeRef.current?.focus();
+  }, []);
+
+  return (
+    <div
+      className="dialog-backdrop"
+      role="presentation"
+      onMouseDown={(e) => {
+        if (e.target === e.currentTarget) onClose();
+      }}
+    >
+      <div className="dialog-box" role="dialog" aria-modal="true" aria-labelledby="shortcuts-title">
+        <div className="dialog-header">
+          <h2 id="shortcuts-title" className="dialog-title">
+            Keyboard shortcuts
+          </h2>
+          <button
+            ref={closeRef}
+            type="button"
+            className="btn btn-ghost btn-icon"
+            aria-label="Close shortcuts"
+            onClick={onClose}
+          >
+            <Icon name="close" />
+          </button>
+        </div>
+        <dl className="shortcut-list">
+          {SHORTCUTS.map(([keys, desc]) => (
+            <Fragment key={keys}>
+              <dt>{keys}</dt>
+              <dd>{desc}</dd>
+            </Fragment>
+          ))}
+        </dl>
+      </div>
+    </div>
+  );
+}

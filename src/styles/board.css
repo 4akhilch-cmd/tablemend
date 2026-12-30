@@ -1,0 +1,112 @@
+/* Board view: columns by status, cards with job, owner, time, date, drag + Move to menu. */
+.board-wrap {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: auto;
+  padding: var(--space-4);
+  background: var(--canvas);
+}
+
+.board-columns {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+  gap: var(--space-3);
+  align-items: start;
+}
+
+.board-col {
+  background: var(--paper);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  padding: var(--space-3);
+  min-height: 180px;
+}
+
+.board-col-over {
+  border-color: var(--accent);
+  background: var(--accent-tint);
+}
+
+.board-col-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  margin-bottom: var(--space-3);
+  padding-bottom: var(--space-2);
+  border-bottom: 1px solid var(--line);
+}
+
+.board-count {
+  font-size: var(--text-label);
+  color: var(--muted);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.board-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.board-empty {
+  margin: 0;
+  padding: var(--space-3) 0;
+  font-size: var(--text-label);
+  color: var(--muted);
+}
+
+.board-card {
+  position: relative;
+}
+
+.board-card-dragging {
+  opacity: 0.55;
+}
+
+.board-card-title {
+  margin: 0;
+  font-size: var(--text-body);
+  font-weight: 600;
+  color: var(--ink);
+  word-break: break-word;
+}
+
+.board-card-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  position: relative;
+}
+
+.move-menu-btn {
+  height: 28px;
+  padding: 0 var(--space-2);
+  font-size: var(--text-label);
+}
+
+.board-switcher {
+  display: flex;
+  gap: var(--space-1);
+  overflow-x: auto;
+  padding-bottom: var(--space-2);
+  margin-bottom: var(--space-3);
+}
+
+.board-switch-btn {
+  min-height: 44px;
+  padding: 0 var(--space-3);
+  font-weight: 500;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.board-switch-btn[aria-pressed='true'] {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--accent-ink);
+}
