@@ -1,6 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import { applyCommand } from '../../src/core/commands';
-import { conversionCommand, extractNumber, planNumberConversion } from '../../src/core/conversion';
+import {
+  canUseHours,
+  conversionCommand,
+  extractNumber,
+  planNumberConversion,
+} from '../../src/core/conversion';
 import { sampleTable } from '../../src/core/sample';
 import type { Table } from '../../src/core/types';
 
@@ -135,5 +140,32 @@ describe('conversionCommand', () => {
     const plan = planNumberConversion(table, 'missing');
     const command = conversionCommand(table, plan);
     expect(command.label).toBe('Turn "missing" into numbers');
+  });
+});
+
+describe('columns that mix hours and minutes', () => {
+  const mixed = makeTimeTable(['2 hours', '45 min', '1', 'ask Ravi']);
+
+  it('drops units by default, which makes the total wrong', () => {
+    const plan = planNumberConversion(mixed, 'time');
+    expect(canUseHours(plan)).toBe(true);
+    expect(plan.total).toBe(48);
+  });
+
+  it('turns minutes into hours when asked, so the total is right', () => {
+    const plan = planNumberConversion(mixed, 'time', { minutesAsHours: true });
+    expect(plan.rows.map((row) => row.after)).toEqual([2, 0.75, 1, null]);
+    expect(plan.total).toBe(3.75);
+    expect(plan.minutesAsHours).toBe(true);
+  });
+
+  it('leaves minutes alone when the whole column is minutes, or days are mixed in', () => {
+    const minutes = makeTimeTable(['45 min', '30 mins']);
+    const days = makeTimeTable(['45 min', '2 hours', '1 day']);
+    for (const table of [minutes, days]) {
+      const plan = planNumberConversion(table, 'time', { minutesAsHours: true });
+      expect(plan.minutesAsHours).toBe(false);
+      expect(plan.rows[0]?.after).toBe(45);
+    }
   });
 });

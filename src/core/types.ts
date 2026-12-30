@@ -89,6 +89,8 @@ export interface ConversionPlan {
   readonly counts: Readonly<Record<ConversionOutcome, number>>;
   /** Units found in the column when there is more than one, such as hours and minutes. */
   readonly mixedUnits: readonly string[];
+  /** True when minutes were turned into hours, so 45 min counts as 0.75. */
+  readonly minutesAsHours: boolean;
   readonly total: number;
 }
 

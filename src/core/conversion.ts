@@ -30,6 +30,20 @@ const UNIT_MAP: Readonly<Record<string, string>> = {
 };
 
 const UNIT_ORDER = ['hours', 'minutes', 'days'] as const;
+const MINUTES_PER_HOUR = 60;
+const ROUNDING = 100;
+
+/** Choices the preview offers before converting. */
+export interface ConversionOptions {
+  /** Turn "45 min" into 0.75 when the column mixes minutes with hours. */
+  readonly minutesAsHours?: boolean;
+}
+
+interface ClassifiedCell {
+  readonly after: number | null;
+  readonly outcome: ConversionOutcome;
+  readonly unit: string | null;
+}
 
 function isDigit(ch: string | undefined): boolean {
   return ch !== undefined && ch >= '0' && ch <= '9';
@@ -141,11 +155,7 @@ function detectUnit(trimmed: string, numberEnd: number): string | null {
   return UNIT_MAP[word.toLowerCase()] ?? null;
 }
 
-function classifyCell(before: string): {
-  after: number | null;
-  outcome: ConversionOutcome;
-  unit: string | null;
-} {
+function classifyCell(before: string): ClassifiedCell {
   const trimmed = before.trim();
   if (trimmed.length === 0) {
     return { after: null, outcome: 'empty', unit: null };
@@ -172,38 +182,56 @@ export function extractNumber(text: string): number | null {
   return scanNumberSpan(trimmed)?.value ?? null;
 }
 
-/**
- * Builds a non-destructive preview plan for converting a column to numbers,
- * including per-row outcomes, summary counts, mixed unit warnings, and total.
- */
-export function planNumberConversion(table: Table, fieldId: string): ConversionPlan {
-  const counts: Record<ConversionOutcome, number> = {
-    clean: 0,
-    trimmed: 0,
-    cleared: 0,
-    empty: 0,
-  };
-  const unitsFound = new Set<string>();
-  const rows: ConversionRow[] = [];
-  let total = 0;
+function findMixedUnits(cells: readonly ClassifiedCell[]): readonly string[] {
+  const found = new Set(cells.map((cell) => cell.unit));
+  const units = UNIT_ORDER.filter((unit) => found.has(unit));
+  return units.length >= 2 ? units : [];
+}
 
-  for (const record of table.records) {
-    const raw = record.values[fieldId];
-    const before = raw === null || raw === undefined ? '' : String(raw);
-    const { after, outcome, unit } = classifyCell(before);
-    counts[outcome] += 1;
-    if (after !== null) {
-      total += after;
-    }
-    if (unit !== null) {
-      unitsFound.add(unit);
-    }
-    rows.push({ recordId: record.id, before, after, outcome });
+function isHoursAndMinutes(units: readonly string[]): boolean {
+  return units.join() === 'hours,minutes';
+}
+
+function toHours(cell: ClassifiedCell): number | null {
+  if (cell.after === null || cell.unit !== 'minutes') {
+    return cell.after;
   }
+  return Math.round((cell.after / MINUTES_PER_HOUR) * ROUNDING) / ROUNDING;
+}
 
-  const orderedUnits = UNIT_ORDER.filter((unit) => unitsFound.has(unit));
-  const mixedUnits = orderedUnits.length >= 2 ? orderedUnits : [];
-  return { fieldId, rows, counts, mixedUnits, total };
+function cellText(value: CellValue | undefined): string {
+  return value === null || value === undefined ? '' : String(value);
+}
+
+/** True when the only units a column mixes are hours and minutes, which can share one unit. */
+export function canUseHours(plan: ConversionPlan): boolean {
+  return isHoursAndMinutes(plan.mixedUnits);
+}
+
+/**
+ * Works out what every cell would become, without changing anything:
+ * the new values, how many cells lose text, mixed units and the total.
+ */
+export function planNumberConversion(
+  table: Table,
+  fieldId: string,
+  options: ConversionOptions = {},
+): ConversionPlan {
+  const cells = table.records.map((record) => {
+    const before = cellText(record.values[fieldId]);
+    return { recordId: record.id, before, ...classifyCell(before) };
+  });
+  const mixedUnits = findMixedUnits(cells);
+  const minutesAsHours = options.minutesAsHours === true && isHoursAndMinutes(mixedUnits);
+  const counts: Record<ConversionOutcome, number> = { clean: 0, trimmed: 0, cleared: 0, empty: 0 };
+  let total = 0;
+  const rows = cells.map((cell): ConversionRow => {
+    const after = minutesAsHours ? toHours(cell) : cell.after;
+    counts[cell.outcome] += 1;
+    total += after ?? 0;
+    return { recordId: cell.recordId, before: cell.before, after, outcome: cell.outcome };
+  });
+  return { fieldId, rows, counts, mixedUnits, minutesAsHours, total };
 }
 
 /**
