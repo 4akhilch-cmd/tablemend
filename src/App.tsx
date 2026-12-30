@@ -140,6 +140,7 @@ function AppMain(props: {
         rowActions={{
           onDelete: cmds.onDelete,
           onAdd: cmds.onAdd,
+          onOpen: () => undefined,
           onClearFilters: cmds.onClearFilters,
         }}
       />
@@ -193,7 +194,11 @@ export function App(): ReactElement {
         isPhone={isPhone}
         showSkeleton={showSkeleton}
       />
-      <AppFooter onReset={state.store.reset} />
+      <AppFooter
+        onReset={() => {
+          state.store.reset();
+        }}
+      />
       {state.shortcutsOpen && (
         <ShortcutsDialog
           onClose={() => {

@@ -167,8 +167,16 @@ const SAMPLE_RECORDS: readonly TableRecord[] = [
   },
 ];
 
-/** Returns a fresh copy of the 14-row "Workshop repairs" sample table. */
-export function sampleTable(): Table {
+/** Repeats the sample jobs until there are `rowCount` rows, each with its own id. */
+function repeatRecords(rowCount: number): TableRecord[] {
+  return Array.from({ length: rowCount }, (_, index) => {
+    const source = SAMPLE_RECORDS[index % SAMPLE_RECORDS.length];
+    return { id: `rec-${String(index + 1)}`, values: { ...source?.values } };
+  });
+}
+
+/** Returns a fresh "Workshop repairs" table: 14 rows, or more to try the grid with a long list. */
+export function sampleTable(rowCount: number = SAMPLE_RECORDS.length): Table {
   return {
     name: 'Workshop repairs',
     fields: SAMPLE_FIELDS.map((field) =>
@@ -176,9 +184,6 @@ export function sampleTable(): Table {
         ? { ...field }
         : { ...field, options: field.options.map((option) => ({ ...option })) },
     ),
-    records: SAMPLE_RECORDS.map((record) => ({
-      id: record.id,
-      values: { ...record.values },
-    })),
+    records: repeatRecords(rowCount),
   };
 }

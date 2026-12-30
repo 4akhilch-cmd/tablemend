@@ -27,7 +27,7 @@ export interface TableActions {
   readonly redo: () => void;
   readonly setView: (view: ViewState) => void;
   readonly retrySave: () => void;
-  readonly reset: () => void;
+  readonly reset: (rowCount?: number) => void;
   readonly dismissNotice: () => void;
 }
 
@@ -265,8 +265,8 @@ class TableStoreController implements TableController {
     this.flushSave();
   };
 
-  reset = (): void => {
-    this.history = createHistory(sampleTable());
+  reset = (rowCount?: number): void => {
+    this.history = createHistory(sampleTable(rowCount));
     this.view = EMPTY_VIEW;
     this.notice = null;
     this.scheduleSave();

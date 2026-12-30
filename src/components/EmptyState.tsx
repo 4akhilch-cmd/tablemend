@@ -12,6 +12,8 @@ export interface PreviewActions {
 export interface RowActions {
   readonly onDelete: (recordId: string) => void;
   readonly onAdd: () => void;
+  /** Opens the record panel (Space in the grid). */
+  readonly onOpen: (recordId: string) => void;
   readonly onClearFilters: () => void;
 }
 

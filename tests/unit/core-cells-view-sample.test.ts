@@ -228,3 +228,11 @@ describe('numbers typed by hand', () => {
     expect(columnTotal({ name: 'T', fields: [field], records }, records, 'n')).toBe(0.3);
   });
 });
+
+describe('a long sample', () => {
+  it('has the asked number of rows, each with its own id', () => {
+    const { records } = sampleTable(1000);
+    expect(new Set(records.map((record) => record.id)).size).toBe(1000);
+    expect(records[14]?.values['job']).toBe(records[0]?.values['job']);
+  });
+});
