@@ -96,6 +96,13 @@ function parseIsoDateParts(text: string): { year: number; month: number; day: nu
   return valid ? { year, month, day } : null;
 }
 
+/** Turns "5 Jan 2027", the way dates are shown and copied, back into 2027-01-05. */
+function shownDateToIso(text: string): string | null {
+  const [day = '', monthName = '', year = ''] = text.split(' ');
+  const month = MONTH_NAMES.findIndex((name) => name.toLowerCase() === monthName.toLowerCase()) + 1;
+  return month === 0 ? null : `${year}-${String(month).padStart(2, '0')}-${day.padStart(2, '0')}`;
+}
+
 function parseSelect(field: Field, trimmed: string): ParseResult {
   const needle = trimmed.toLowerCase();
   const match = field.options?.find((option) => option.label.toLowerCase() === needle);
@@ -119,8 +126,9 @@ export function parseCell(field: Field, raw: string): ParseResult {
     case 'number':
       return parseStrictNumber(trimmed);
     case 'date': {
-      const parts = parseIsoDateParts(trimmed);
-      return parts === null ? { ok: false, message: DATE_ERROR } : { ok: true, value: trimmed };
+      const iso = shownDateToIso(trimmed) ?? trimmed;
+      const isDate = parseIsoDateParts(iso) !== null;
+      return isDate ? { ok: true, value: iso } : { ok: false, message: DATE_ERROR };
     }
     case 'select':
       return parseSelect(field, trimmed);

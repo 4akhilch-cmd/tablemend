@@ -215,6 +215,14 @@ describe('numbers typed by hand', () => {
     expect(parseCell(field, '1,2').ok).toBe(false);
   });
 
+  it('accepts a date the way it is shown, so copy and paste works', () => {
+    const due: Field = { id: 'd', name: 'D', type: 'date' };
+    expect(parseCell(due, '5 Jan 2027')).toEqual({ ok: true, value: '2027-01-05' });
+    expect(parseCell(due, '31 Feb 2027').ok).toBe(false);
+    expect(parseCell(due, '5 Foo 2027').ok).toBe(false);
+    expect(parseCell(due, '5 Jan').ok).toBe(false);
+  });
+
   it('adds decimals without floating-point noise', () => {
     const records = [0.1, 0.2].map((n, i) => ({ id: String(i), values: { n } }));
     expect(columnTotal({ name: 'T', fields: [field], records }, records, 'n')).toBe(0.3);
