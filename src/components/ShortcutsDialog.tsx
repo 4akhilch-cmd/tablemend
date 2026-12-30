@@ -43,9 +43,7 @@ export function ShortcutsDialog({ onClose }: ShortcutsDialogProps): ReactElement
 
   const boxRef = useRef<HTMLDivElement>(null);
   useModalFocus(boxRef);
-  useEffect(() => {
-    closeRef.current?.focus();
-  }, []);
+  useEffect(() => closeRef.current?.focus(), []);
 
   return (
     <div
