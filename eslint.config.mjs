@@ -32,13 +32,7 @@ const unsafeDomProperties = ['innerHTML', 'outerHTML'].map((property) => ({
 }));
 
 export default defineConfig(
-  globalIgnores([
-    'dist',
-    'coverage',
-    'playwright-report',
-    'test-results',
-    'node_modules',
-  ]),
+  globalIgnores(['dist', 'coverage', 'playwright-report', 'test-results', 'node_modules']),
   js.configs.recommended,
   tseslint.configs.strictTypeChecked,
   tseslint.configs.stylisticTypeChecked,

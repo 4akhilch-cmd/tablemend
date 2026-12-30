@@ -7,7 +7,7 @@ Never use another product's code, CSS, icons, images, logo, colours or sample te
 
 ## What a visitor sees in 30 seconds
 1. A repair list for a college workshop. The "Time needed" column was typed as text, so its footer says it can't be added up.
-2. They press "Turn into numbers". Every row shows, in place, the old text and the number it becomes. A bar says how many are clean, how many lose text and how many go blank, and warns if units are mixed.
+2. They press "Turn into numbers". Every row shows, in place, the old text and the number it becomes. A bar says how many are clean, how many lose text and how many go blank, and gives the new total. If the column mixes hours and minutes, minutes are counted as part of an hour. The person can switch that off, and then the bar warns that the total will be wrong.
 3. They press "Convert". Text becomes right-aligned numbers and the footer shows a total.
 4. They press Ctrl+Z (or Undo). Every original comes back.
 
