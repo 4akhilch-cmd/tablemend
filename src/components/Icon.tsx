@@ -15,7 +15,8 @@ export type IconName =
   | 'more'
   | 'trash'
   | 'chevron-left'
-  | 'hash';
+  | 'hash'
+  | 'sliders';
 
 /** Props for Icon. */
 export interface IconProps {
@@ -37,6 +38,8 @@ const ICON_PATHS: Readonly<Record<IconName, string>> = {
   trash: 'M3.5 4.5h9M6 4.5V3h4v1.5M5 4.5l.5 8.5h5l.5-8.5',
   'chevron-left': 'M10 3.5L5.5 8l4.5 4.5',
   hash: 'M6 2.5L4.5 13.5M11.5 2.5L10 13.5M2.5 6h11M2 10h11',
+  sliders:
+    'M2.5 4.5h11M5 4.5v-1.5M5 4.5v1.5M2.5 8h11M11 8v-1.5M11 8v1.5M2.5 11.5h11M7 11.5v-1.5M7 11.5v1.5',
 };
 
 /** Renders a crisp 16x16 stroke-only SVG icon. */

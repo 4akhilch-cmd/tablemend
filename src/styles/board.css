@@ -41,7 +41,6 @@
   font-size: var(--text-label);
   color: var(--muted);
   font-weight: 600;
-  font-variant-numeric: tabular-nums;
 }
 
 .board-list {
@@ -76,10 +75,17 @@
   word-break: break-word;
 }
 
+.board-card-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+
 .board-card-actions {
   display: flex;
   align-items: center;
-  justify-content: flex-end;
+  flex-shrink: 0;
   position: relative;
 }
 

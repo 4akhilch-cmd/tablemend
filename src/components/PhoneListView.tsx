@@ -98,7 +98,9 @@ function PhoneConvertBanner(props: {
   const fieldId = props.timeField.id;
   return (
     <div className="phone-convert-banner">
-      <span className="phone-convert-label">Time needed: text, can&apos;t be added up</span>
+      <span className="phone-convert-label">
+        Time needed was typed as text, so it can&apos;t be added up.
+      </span>
       <button
         type="button"
         className="convert-trigger"

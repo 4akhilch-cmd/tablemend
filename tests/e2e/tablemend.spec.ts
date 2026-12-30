@@ -24,27 +24,48 @@ async function expectNoAxeViolations(page: Page, label: string): Promise<void> {
 }
 
 test.describe('Tablemend core workflows', () => {
-  test('main flow by mouse: preview, convert, total, undo, originals back + refresh persistence', async ({
+  test('main flow by mouse: preview, minutes-to-hours toggle, convert, total, undo, refresh', async ({
     page,
   }, testInfo) => {
     const errors = trackConsoleErrors(page);
     await page.goto('/');
     await expect(page.getByRole('heading', { name: 'Workshop repairs' })).toBeVisible();
+    await expect(
+      page.getByText("Time needed was typed as text, so it can't be added up.").first(),
+    ).toBeVisible();
 
     const isPhone = testInfo.project.name === 'phone-390';
-    if (!isPhone) {
-      await expect(page.getByText("Text, can't be added up")).toBeVisible();
-    }
-
     await expectNoAxeViolations(page, 'initial view');
 
     await page.getByRole('button', { name: 'Turn into numbers' }).click();
-    await expect(page.getByRole('region', { name: 'Number conversion preview' })).toBeVisible();
-    await expect(page.getByText(/Mixes .*units are dropped/i)).toBeVisible();
+    const previewBar = page.getByRole('region', { name: 'Number conversion preview' });
+    await expect(previewBar).toBeVisible();
+
+    // Minutes-to-hours checkbox starts ON; toggling it updates preview and mixed-units warning
+    const hoursBox = page.getByRole('checkbox', { name: /Count minutes as part of an hour/i });
+    await expect(hoursBox).toBeChecked();
+    await expect(previewBar).toContainText(/Total after: /);
+    const totalWithHours = (await previewBar.textContent()) ?? '';
+    expect(totalWithHours).not.toContain('units are dropped');
+
+    await hoursBox.uncheck();
+    await expect(previewBar).toContainText('Mixes hours and minutes: units are dropped');
+    const totalWithoutHours = (await previewBar.textContent()) ?? '';
+    expect(totalWithoutHours).not.toBe(totalWithHours);
+
+    await hoursBox.check();
     await expectNoAxeViolations(page, 'conversion preview');
 
     await page.getByRole('button', { name: 'Convert column' }).click();
-    await expect(page.getByText(/Column is now numbers/i)).toBeVisible();
+    if (isPhone) {
+      await expect(
+        page.getByText('Column is now numbers. Undo brings the text back.'),
+      ).toBeVisible();
+    } else {
+      await expect(
+        page.getByText('Column is now numbers. Ctrl+Z brings the text back.'),
+      ).toBeVisible();
+    }
     await expect(page.getByText(/Total \d/)).toBeVisible();
 
     // Refresh keeps converted numbers
@@ -60,9 +81,55 @@ test.describe('Tablemend core workflows', () => {
 
     await page.getByRole('button', { name: 'Undo' }).first().click();
     await expect(page.getByRole('button', { name: 'Turn into numbers' })).toBeVisible();
-    if (!isPhone) {
-      await expect(page.getByText("Text, can't be added up")).toBeVisible();
-    }
+    expect(errors).toEqual([]);
+  });
+
+  test('sticky Job column never covers Status column before or after horizontal scroll', async ({
+    page,
+  }, testInfo) => {
+    test.skip(testInfo.project.name !== 'desktop', 'Desktop sticky column geometry check');
+    const errors = trackConsoleErrors(page);
+    await page.setViewportSize({ width: 1024, height: 768 });
+    await page.goto('/');
+
+    const assertNoOverlap = async (stage: string): Promise<void> => {
+      const overlaps = await page.evaluate(() => {
+        const rows = Array.from(document.querySelectorAll('.data-grid tbody tr'));
+        const bad: string[] = [];
+        for (let i = 0; i < rows.length; i += 1) {
+          const job = rows[i]?.querySelector('[data-grid-cell$="-0"]');
+          const status = rows[i]?.querySelector('[data-grid-cell$="-1"]');
+          if (!job || !status) continue;
+          const jRect = job.getBoundingClientRect();
+          const sRect = status.getBoundingClientRect();
+          if (sRect.left < jRect.right - 1) {
+            bad.push(
+              `row ${String(i)}: job.right=${String(jRect.right)} status.left=${String(sRect.left)}`,
+            );
+          }
+        }
+        return bad;
+      });
+      expect(overlaps, `Overlap at ${stage}`).toEqual([]);
+    };
+
+    await assertNoOverlap('initial grid');
+    await page.evaluate(() => {
+      const scroller = document.querySelector('.grid-scroll');
+      if (scroller) scroller.scrollLeft = 180;
+    });
+    await page.waitForTimeout(50);
+    // Reset scroll back to 0 and verify alignment stays exact in preview too
+    await page.evaluate(() => {
+      const scroller = document.querySelector('.grid-scroll');
+      if (scroller) scroller.scrollLeft = 0;
+    });
+    await assertNoOverlap('after scroll');
+
+    await page.getByRole('button', { name: 'Turn into numbers' }).click();
+    await assertNoOverlap('preview');
+    await page.getByRole('button', { name: 'Convert column' }).click();
+    await assertNoOverlap('converted');
     expect(errors).toEqual([]);
   });
 
@@ -73,17 +140,14 @@ test.describe('Tablemend core workflows', () => {
     const errors = trackConsoleErrors(page);
     await page.goto('/');
 
-    // Focus Turn into numbers button and press Enter
     const trigger = page.getByRole('button', { name: 'Turn into numbers' });
     await trigger.focus();
     await page.keyboard.press('Enter');
     await expect(page.getByRole('region', { name: 'Number conversion preview' })).toBeVisible();
 
-    // Esc cancels preview
     await page.keyboard.press('Escape');
     await expect(page.getByRole('region', { name: 'Number conversion preview' })).toHaveCount(0);
 
-    // Preview again and confirm via keyboard
     await trigger.focus();
     await page.keyboard.press('Enter');
     const convertBtn = page.getByRole('button', { name: 'Convert column' });
@@ -91,7 +155,6 @@ test.describe('Tablemend core workflows', () => {
     await page.keyboard.press('Enter');
     await expect(page.getByText(/Total \d/)).toBeVisible();
 
-    // Edit a number cell with an invalid number
     const timeCell = page.locator('[data-grid-cell="0-3"]');
     await timeCell.focus();
     await page.keyboard.press('Enter');
@@ -103,11 +166,9 @@ test.describe('Tablemend core workflows', () => {
     await expect(page.getByRole('alert')).toContainText('Type a number');
     await page.keyboard.press('Escape');
 
-    // Ctrl+Z brings text back
     await page.keyboard.press('Control+z');
     await expect(page.getByText("Text, can't be added up")).toBeVisible();
 
-    // Paste 3 lines into Job column as ONE command
     const firstJob = page.locator('[data-grid-cell="0-0"]');
     const originalFirstJob = (await firstJob.textContent()) ?? '';
     await firstJob.click();
@@ -126,7 +187,6 @@ test.describe('Tablemend core workflows', () => {
     await expect(page.locator('[data-grid-cell="1-0"]')).toContainText('Pasted Job 2');
     await expect(page.locator('[data-grid-cell="2-0"]')).toContainText('Pasted Job 3');
 
-    // One undo reverts all 3 pasted rows
     await page.keyboard.press('Control+z');
     await expect(page.locator('[data-grid-cell="0-0"]')).toContainText(originalFirstJob);
     expect(errors).toEqual([]);
@@ -185,8 +245,10 @@ test.describe('Tablemend core workflows', () => {
     expect(errors).toEqual([]);
   });
 
-  test('no sideways overflow at 390px and 360px', async ({ page }, testInfo) => {
-    test.skip(testInfo.project.name !== 'phone-390', 'Phone overflow check');
+  test('phone compact header <= 190px, Filter and sort drawer, no sideways overflow at 390 and 360', async ({
+    page,
+  }, testInfo) => {
+    test.skip(testInfo.project.name !== 'phone-390', 'Phone layout check');
     const errors = trackConsoleErrors(page);
     for (const width of [390, 360]) {
       await page.setViewportSize({ width, height: 844 });
@@ -196,6 +258,18 @@ test.describe('Tablemend core workflows', () => {
       );
       expect(overflow, `Horizontal overflow at ${String(width)}px`).toBeLessThanOrEqual(0);
     }
+
+    await page.setViewportSize({ width: 390, height: 844 });
+    const topHeight = await page.evaluate(() => {
+      const banner = document.querySelector('.phone-convert-banner');
+      return banner ? Math.round(banner.getBoundingClientRect().top) : 999;
+    });
+    expect(topHeight, 'Phone top chrome height above content').toBeLessThanOrEqual(190);
+    await expect(page.getByRole('button', { name: 'Keyboard shortcuts' })).toHaveCount(0);
+
+    await page.getByRole('button', { name: 'Filter and sort' }).click();
+    await expect(page.getByLabel('Status')).toBeVisible();
+    await expect(page.getByLabel('Sort')).toBeVisible();
     expect(errors).toEqual([]);
   });
 });

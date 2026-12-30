@@ -104,19 +104,21 @@ export function BoardCard(props: BoardCardProps): ReactElement {
       onDragEnd={props.onDragEnd}
     >
       <p className="board-card-title">{job}</p>
-      <div className="board-card-meta">
-        {owner && <span>{owner}</span>}
-        {time && <span className="num">{time}</span>}
-        {due && <span className="num">{due}</span>}
+      <div className="board-card-footer">
+        <div className="board-card-meta">
+          {owner && <span>{owner}</span>}
+          {time && <span>{time}</span>}
+          {due && <span>{due}</span>}
+        </div>
+        <MoveMenu
+          job={job}
+          statusOptions={statusOptions}
+          currentStatusId={currentStatusId}
+          onSelect={(optionId) => {
+            props.onMoveTo(record.id, optionId);
+          }}
+        />
       </div>
-      <MoveMenu
-        job={job}
-        statusOptions={statusOptions}
-        currentStatusId={currentStatusId}
-        onSelect={(optionId) => {
-          props.onMoveTo(record.id, optionId);
-        }}
-      />
     </li>
   );
 }

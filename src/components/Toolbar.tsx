@@ -1,16 +1,24 @@
-/** @file Toolbar with search, status filter, sort selector, and New row button. */
-import type { ReactElement, RefObject } from 'react';
-import type { Field, Sort, ViewState } from '../core/types';
+/** @file Toolbar with search, status filter, sort selector, and New row button (compact on phone). */
+import type { ReactElement } from 'react';
+import { useState } from 'react';
+import type { Field, SaveState, Sort, ViewState } from '../core/types';
 import { Icon } from './Icon';
+import { SaveBadge } from './TopBar';
 
 /** Props for Toolbar. */
 export interface ToolbarProps {
   readonly fields: readonly Field[];
   readonly statusField: Field | undefined;
   readonly view: ViewState;
-  readonly searchInputRef: RefObject<HTMLInputElement | null>;
+  readonly isPhone: boolean;
+  readonly saveState: SaveState;
+  readonly canUndo: boolean;
+  readonly canRedo: boolean;
   readonly onChangeView: (view: ViewState) => void;
   readonly onAddRow: () => void;
+  readonly onUndo: () => void;
+  readonly onRedo: () => void;
+  readonly onRetrySave: () => void;
 }
 
 function encodeSort(sort: Sort | null): string {
@@ -89,39 +97,122 @@ function SortSelect(props: {
   );
 }
 
+function SearchField(props: {
+  readonly view: ViewState;
+  readonly onChangeView: (view: ViewState) => void;
+}): ReactElement {
+  return (
+    <div className="field-control search-field">
+      <label htmlFor="table-search" className="sr-only">
+        Search
+      </label>
+      <span className="search-wrap">
+        <span className="search-icon">
+          <Icon name="search" />
+        </span>
+        <input
+          id="table-search"
+          type="search"
+          className="text-input search-input"
+          placeholder="Search jobs, owners..."
+          value={props.view.search}
+          onChange={(e) => {
+            props.onChangeView({ ...props.view, search: e.target.value });
+          }}
+        />
+      </span>
+    </div>
+  );
+}
+
+function PhoneActionStrip(props: ToolbarProps): ReactElement {
+  return (
+    <div className="phone-toolbar-actions">
+      <div className="phone-icon-group">
+        <button
+          type="button"
+          className="btn btn-icon"
+          disabled={!props.canUndo}
+          onClick={props.onUndo}
+          aria-label="Undo"
+        >
+          <Icon name="undo" />
+        </button>
+        <button
+          type="button"
+          className="btn btn-icon"
+          disabled={!props.canRedo}
+          onClick={props.onRedo}
+          aria-label="Redo"
+        >
+          <Icon name="redo" />
+        </button>
+        <button
+          type="button"
+          className="btn btn-icon"
+          onClick={props.onAddRow}
+          aria-label="New row"
+        >
+          <Icon name="plus" />
+        </button>
+      </div>
+      <SaveBadge saveState={props.saveState} onRetrySave={props.onRetrySave} />
+    </div>
+  );
+}
+
+function PhoneToolbar(props: ToolbarProps): ReactElement {
+  const [drawerOpen, setDrawerOpen] = useState(false);
+  return (
+    <div className="toolbar phone-toolbar" role="region" aria-label="Table controls">
+      <div className="phone-toolbar-row">
+        <SearchField view={props.view} onChangeView={props.onChangeView} />
+        <button
+          type="button"
+          className="btn"
+          aria-expanded={drawerOpen}
+          onClick={() => {
+            setDrawerOpen((p) => !p);
+          }}
+        >
+          <Icon name="sliders" />
+          Filter and sort
+        </button>
+      </div>
+      {drawerOpen && (
+        <div className="phone-filter-drawer">
+          {props.statusField && (
+            <StatusFilterSelect
+              statusField={props.statusField}
+              view={props.view}
+              onChangeView={props.onChangeView}
+            />
+          )}
+          <SortSelect fields={props.fields} view={props.view} onChangeView={props.onChangeView} />
+        </div>
+      )}
+      <PhoneActionStrip {...props} />
+    </div>
+  );
+}
+
 /** Renders search, status filter, sort controls, and the New row action. */
 export function Toolbar(props: ToolbarProps): ReactElement {
-  const { fields, statusField, view, searchInputRef, onChangeView, onAddRow } = props;
+  if (props.isPhone) return <PhoneToolbar {...props} />;
   return (
     <div className="toolbar" role="region" aria-label="Table controls">
       <div className="toolbar-controls">
-        <div className="field-control">
-          <label htmlFor="table-search" className="sr-only">
-            Search
-          </label>
-          <span className="search-wrap">
-            <span className="search-icon">
-              <Icon name="search" />
-            </span>
-            <input
-              ref={searchInputRef}
-              id="table-search"
-              type="search"
-              className="text-input search-input"
-              placeholder="Search jobs, owners..."
-              value={view.search}
-              onChange={(e) => {
-                onChangeView({ ...view, search: e.target.value });
-              }}
-            />
-          </span>
-        </div>
-        {statusField && (
-          <StatusFilterSelect statusField={statusField} view={view} onChangeView={onChangeView} />
+        <SearchField view={props.view} onChangeView={props.onChangeView} />
+        {props.statusField && (
+          <StatusFilterSelect
+            statusField={props.statusField}
+            view={props.view}
+            onChangeView={props.onChangeView}
+          />
         )}
-        <SortSelect fields={fields} view={view} onChangeView={onChangeView} />
+        <SortSelect fields={props.fields} view={props.view} onChangeView={props.onChangeView} />
       </div>
-      <button type="button" className="btn btn-primary" onClick={onAddRow}>
+      <button type="button" className="btn" onClick={props.onAddRow}>
         <Icon name="plus" />
         New row
       </button>

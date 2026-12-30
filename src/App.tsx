@@ -14,6 +14,20 @@ import { useDelayedLoading } from './hooks/useDelayedLoading';
 import { useGlobalShortcuts } from './hooks/useGlobalShortcuts';
 import { useMediaQuery } from './hooks/useMediaQuery';
 
+function ContextHint(props: {
+  readonly isPhone: boolean;
+  readonly state: ReturnType<typeof useAppState>;
+}): ReactElement | null {
+  const { isPhone, state } = props;
+  const timeField = state.store.table.fields.find((f) => f.id === 'time');
+  const show =
+    !isPhone && state.viewMode === 'table' && timeField?.type === 'text' && !state.preview.plan;
+  if (!show) return null;
+  return (
+    <div className="context-hint">Time needed was typed as text, so it can&apos;t be added up.</div>
+  );
+}
+
 function AppBanners(props: {
   readonly isPhone: boolean;
   readonly state: ReturnType<typeof useAppState>;
@@ -24,13 +38,20 @@ function AppBanners(props: {
   const showUndo = state.uiNotice
     ? state.uiNotice.showUndo
     : Boolean(state.store.notice?.startsWith('Deleted'));
+  const dismiss = (): void => {
+    state.setUiNotice(null);
+    state.store.dismissNotice();
+  };
 
   return (
     <>
+      <ContextHint isPhone={isPhone} state={state} />
       {state.preview.plan && (
         <PreviewBar
           plan={state.preview.plan}
+          minutesAsHours={state.preview.minutesAsHours}
           showActions={!isPhone}
+          onToggleMinutesAsHours={state.preview.setMinutesAsHours}
           onConfirm={state.preview.confirmConvert}
           onCancel={state.preview.cancelPreview}
         />
@@ -41,10 +62,7 @@ function AppBanners(props: {
           canUndo={state.store.canUndo}
           showUndo={showUndo}
           onUndo={onUndo}
-          onDismiss={() => {
-            state.setUiNotice(null);
-            state.store.dismissNotice();
-          }}
+          onDismiss={dismiss}
         />
       )}
     </>
@@ -58,28 +76,33 @@ function AppHeader(props: {
   readonly isPhone: boolean;
 }): ReactElement {
   const { state, cmds, statusField, isPhone } = props;
+  const { store } = state;
+  const shared = {
+    isPhone,
+    saveState: store.saveState,
+    canUndo: store.canUndo,
+    canRedo: store.canRedo,
+    onUndo: cmds.onUndo,
+    onRedo: cmds.onRedo,
+    onRetrySave: store.retrySave,
+  };
   return (
     <>
       <TopBar
-        tableName={state.store.table.name}
+        {...shared}
+        tableName={store.table.name}
         viewMode={state.viewMode}
-        saveState={state.store.saveState}
-        canUndo={state.store.canUndo}
-        canRedo={state.store.canRedo}
         onChangeView={state.setViewMode}
-        onUndo={cmds.onUndo}
-        onRedo={cmds.onRedo}
-        onRetrySave={state.store.retrySave}
         onOpenShortcuts={() => {
           state.setShortcutsOpen(true);
         }}
       />
       <Toolbar
-        fields={state.store.table.fields}
+        {...shared}
+        fields={store.table.fields}
         statusField={statusField}
-        view={state.store.view}
-        searchInputRef={state.searchRef}
-        onChangeView={state.store.setView}
+        view={store.view}
+        onChangeView={store.setView}
         onAddRow={cmds.onAdd}
       />
       <AppBanners isPhone={isPhone} state={state} onUndo={cmds.onUndo} />
@@ -135,7 +158,7 @@ function useAppShortcutBinding(
         onUndo: cmds.onUndo,
         onRedo: cmds.onRedo,
         onFocusSearch: () => {
-          state.searchRef.current?.focus();
+          document.getElementById('table-search')?.focus();
         },
         onToggleShortcuts: () => {
           state.setShortcutsOpen((prev) => !prev);
@@ -153,7 +176,7 @@ function useAppShortcutBinding(
 /** Composes the full Tablemend workspace across desktop grid, status board, and phone layouts. */
 export function App(): ReactElement {
   const isPhone = useMediaQuery('(max-width: 720px)');
-  const state = useAppState();
+  const state = useAppState(isPhone);
   const showSkeleton = useDelayedLoading(state.store.saveState === 'loading');
   const cmds = useAppCommands(state.store, state.setUiNotice);
   const statusField = state.store.table.fields.find((f) => f.type === 'select');

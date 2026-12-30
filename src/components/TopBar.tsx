@@ -13,6 +13,7 @@ export interface TopBarProps {
   readonly saveState: SaveState;
   readonly canUndo: boolean;
   readonly canRedo: boolean;
+  readonly isPhone: boolean;
   readonly onChangeView: (mode: ViewMode) => void;
   readonly onUndo: () => void;
   readonly onRedo: () => void;
@@ -20,7 +21,8 @@ export interface TopBarProps {
   readonly onOpenShortcuts: () => void;
 }
 
-function saveLabel(state: SaveState): string {
+/** Returns plain-language save state label. */
+export function saveLabel(state: SaveState): string {
   if (state === 'saving' || state === 'loading') return 'Saving';
   if (state === 'failed') return 'Not saved';
   return 'Saved on this device';
@@ -72,7 +74,8 @@ function ViewTabs(props: {
   );
 }
 
-function SaveBadge(props: {
+/** Renders the save status text and Retry button when storage fails. */
+export function SaveBadge(props: {
   readonly saveState: SaveState;
   readonly onRetrySave: () => void;
 }): ReactElement {
@@ -134,14 +137,16 @@ export function TopBar(props: TopBarProps): ReactElement {
   return (
     <header className="topbar">
       <div className="topbar-left">
-        <span className="brand-mark">
-          <span className="brand-dot" aria-hidden="true" />
-          Tablemend
-        </span>
+        {!props.isPhone && (
+          <span className="brand-mark">
+            <span className="brand-dot" aria-hidden="true" />
+            Tablemend
+          </span>
+        )}
         <h1 className="page-title">{props.tableName}</h1>
         <ViewTabs viewMode={props.viewMode} onChangeView={props.onChangeView} />
       </div>
-      <HistoryAndStatus {...props} />
+      {!props.isPhone && <HistoryAndStatus {...props} />}
     </header>
   );
 }
