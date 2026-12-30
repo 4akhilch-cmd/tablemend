@@ -1,7 +1,16 @@
 /** @file Pure UI formatting helpers for conversion preview text, diff splits, and clipboard paste. */
 import { numberBounds } from '../core/conversion';
 import { formatCell, parseCell } from '../core/cells';
-import type { CellChange, ConversionPlan, Field, TableRecord } from '../core/types';
+import { isSingleCell, normalizeRange } from '../core/range';
+import type { CellRange } from '../core/range';
+import type {
+  CellChange,
+  CellValue,
+  ConversionPlan,
+  Field,
+  PlacedRecord,
+  TableRecord,
+} from '../core/types';
 
 /** Reads and formats a single field value from a record by field id. */
 export function readFormattedField(
@@ -70,41 +79,117 @@ export function parsePasteGrid(raw: string): string[][] {
   return lines.map((line) => line.split('\t'));
 }
 
-/** Options for computing a single-command multi-cell paste. */
-export interface PasteOptions {
+/** Options for computing a single-command paste into a range or past the last row. */
+export interface RangePasteOptions {
   readonly fields: readonly Field[];
   readonly records: readonly TableRecord[];
-  readonly startRow: number;
-  readonly startCol: number;
+  readonly range: CellRange;
   readonly matrix: readonly (readonly string[])[];
+  readonly createId: () => string;
 }
 
-/** Computes valid cell changes and skipped cell count for a rectangular clipboard paste. */
-export function computePasteChanges(options: PasteOptions): {
+/** Planned cell edits, new rows, and skipped count for a clipboard paste. */
+export interface PastePlan {
   readonly changes: readonly CellChange[];
+  readonly newRecords: readonly PlacedRecord[];
+  readonly applied: number;
   readonly skipped: number;
-} {
+}
+
+function parseRowCells(
+  fields: readonly Field[],
+  startCol: number,
+  rowValues: readonly string[],
+): { readonly entries: readonly (readonly [string, CellValue])[]; readonly skipped: number } {
+  const entries: (readonly [string, CellValue])[] = [];
+  let skipped = 0;
+  for (let c = 0; c < rowValues.length; c += 1) {
+    const field = fields[startCol + c];
+    if (!field) {
+      skipped += 1;
+      continue;
+    }
+    const parsed = parseCell(field, rowValues[c] ?? '');
+    if (parsed.ok) entries.push([field.id, parsed.value]);
+    else skipped += 1;
+  }
+  return { entries, skipped };
+}
+
+function buildNewRecordFromRow(
+  fields: readonly Field[],
+  startCol: number,
+  rowValues: readonly string[],
+  id: string,
+): { readonly record: TableRecord; readonly applied: number; readonly skipped: number } {
+  const values: Record<string, CellValue> = Object.fromEntries(
+    fields.map((f) => [f.id, f.type === 'select' ? (f.options?.[0]?.id ?? null) : null]),
+  );
+  const { entries, skipped } = parseRowCells(fields, startCol, rowValues);
+  for (const [fieldId, val] of entries) values[fieldId] = val;
+  return { record: { id, values }, applied: entries.length, skipped };
+}
+
+function computeFillPaste(options: RangePasteOptions, singleValue: string): PastePlan {
+  const norm = normalizeRange(options.range);
   const changes: CellChange[] = [];
+  let skipped = 0;
+  for (let r = norm.top; r <= norm.bottom; r += 1) {
+    const record = options.records[r];
+    if (!record) continue;
+    for (let c = norm.left; c <= norm.right; c += 1) {
+      const field = options.fields[c];
+      if (!field) continue;
+      const parsed = parseCell(field, singleValue);
+      if (parsed.ok) changes.push({ recordId: record.id, fieldId: field.id, value: parsed.value });
+      else skipped += 1;
+    }
+  }
+  return { changes, newRecords: [], applied: changes.length, skipped };
+}
+
+/** Computes edits and appended rows for a clipboard paste into a cell or range. */
+export function computeRangePaste(options: RangePasteOptions): PastePlan {
+  const firstRow = options.matrix[0];
+  if (options.matrix.length === 1 && firstRow?.length === 1 && !isSingleCell(options.range)) {
+    return computeFillPaste(options, firstRow[0] ?? '');
+  }
+  const norm = normalizeRange(options.range);
+  const changes: CellChange[] = [];
+  const newRecords: PlacedRecord[] = [];
+  let applied = 0;
   let skipped = 0;
   for (let r = 0; r < options.matrix.length; r += 1) {
     const rowValues = options.matrix[r];
-    const record = options.records[options.startRow + r];
     if (!rowValues) continue;
-    for (let c = 0; c < rowValues.length; c += 1) {
-      const field = options.fields[options.startCol + c];
-      const cellText = rowValues[c] ?? '';
-      if (!record || !field) {
-        skipped += 1;
-        continue;
-      }
-      const parsed = parseCell(field, cellText);
-      if (parsed.ok) {
-        changes.push({ recordId: record.id, fieldId: field.id, value: parsed.value });
-      } else {
-        skipped += 1;
-      }
+    const record = options.records[norm.top + r];
+    if (record) {
+      const rowRes = applyPasteToExisting(options.fields, record, norm.left, rowValues);
+      changes.push(...rowRes.changes);
+      applied += rowRes.changes.length;
+      skipped += rowRes.skipped;
+    } else {
+      const added = buildNewRecordFromRow(options.fields, norm.left, rowValues, options.createId());
+      newRecords.push({ index: Number.MAX_SAFE_INTEGER, record: added.record });
+      applied += added.applied;
+      skipped += added.skipped;
     }
   }
+  return { changes, newRecords, applied, skipped };
+}
+
+function applyPasteToExisting(
+  fields: readonly Field[],
+  record: TableRecord,
+  startCol: number,
+  rowValues: readonly string[],
+): { readonly changes: readonly CellChange[]; readonly skipped: number } {
+  const { entries, skipped } = parseRowCells(fields, startCol, rowValues);
+  const changes: CellChange[] = entries.map(([fieldId, value]) => ({
+    recordId: record.id,
+    fieldId,
+    value,
+  }));
   return { changes, skipped };
 }
 

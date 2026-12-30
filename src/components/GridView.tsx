@@ -1,10 +1,15 @@
-/** @file Desktop spreadsheet grid with sticky header, sticky first column, conversion trigger, and footer totals. */
-import type { ClipboardEvent, ReactElement } from 'react';
-import { columnTotal, formatCell } from '../core/cells';
+/** @file Desktop spreadsheet grid with sticky columns, range selection, and row windowing. */
+import type { ReactElement, RefObject } from 'react';
+import { useEffect, useMemo, useRef } from 'react';
 import type { ConversionPlan, ConversionRow, Field, Table, TableRecord } from '../core/types';
+import { registerRecordLookup } from '../hooks/gridNavHelpers';
+import { createGridClipboardHandlers } from '../hooks/useGridClipboard';
 import type { GridNavController } from '../hooks/useGridNav';
+import { ROW_HEIGHT, useRowWindow } from '../hooks/useRowWindow';
+import type { RowWindowState } from '../hooks/useRowWindow';
 import type { PreviewActions, RowActions } from './EmptyState';
 import { EmptyState } from './EmptyState';
+import { GridFooter } from './GridFooter';
 import { GridRow, GridSkeleton, STICKY_FIRST_CLASS } from './GridParts';
 
 /** Props for GridView. */
@@ -38,7 +43,7 @@ function GridHead(props: {
 }): ReactElement {
   return (
     <thead>
-      <tr role="row">
+      <tr role="row" aria-rowindex={1}>
         <th scope="col" className="sticky-rownum">
           <span className="sr-only">Row</span>#
         </th>
@@ -65,99 +70,116 @@ function GridHead(props: {
   );
 }
 
-function footerCellProps(
-  table: Table,
-  records: readonly TableRecord[],
-  field: Field,
-  idx: number,
-): { readonly content: string; readonly cls: string | undefined } {
-  const total = columnTotal(table, records, field.id);
-  if (idx === 0)
-    return {
-      content: `${String(records.length)} ${records.length === 1 ? 'record' : 'records'}`,
-      cls: STICKY_FIRST_CLASS,
-    };
-  if (total !== null) return { content: `Total ${String(total)}`, cls: 'footer-total' };
-  if (field.id === 'time' && field.type === 'text')
-    return { content: "Text, can't be added up", cls: undefined };
-  return { content: '', cls: undefined };
-}
-
-function GridFooter({
-  table,
-  records,
-}: {
-  readonly table: Table;
-  readonly records: readonly TableRecord[];
-}): ReactElement {
+function SpacerRow({ height, colSpan }: { readonly height: number; readonly colSpan: number }) {
+  if (height <= 0) return null;
   return (
-    <tfoot>
-      <tr role="row">
-        <td className="sticky-rownum" />
-        {table.fields.map((field, idx) => {
-          const cell = footerCellProps(table, records, field, idx);
-          return (
-            <td key={field.id} className={cell.cls}>
-              {cell.content}
-            </td>
-          );
-        })}
-      </tr>
-    </tfoot>
+    <tr aria-hidden="true" className="grid-spacer-row">
+      <td colSpan={colSpan} style={{ height }} />
+    </tr>
   );
 }
 
-function createClipboardHandlers(
-  table: Table,
-  records: readonly TableRecord[],
-  nav: GridNavController,
-): {
-  readonly onCopy: (e: ClipboardEvent<HTMLDivElement>) => void;
-  readonly onPaste: (e: ClipboardEvent<HTMLDivElement>) => void;
-} {
-  return {
-    onCopy: (e) => {
-      const rec = records[nav.selected.row];
-      const field = table.fields[nav.selected.col];
-      if (nav.editing || !rec || !field) return;
-      e.clipboardData.setData('text/plain', formatCell(field, rec.values[field.id] ?? null));
-      e.preventDefault();
-    },
-    onPaste: (e) => {
-      const text = e.clipboardData.getData('text/plain');
-      if (nav.editing || !text) return;
-      e.preventDefault();
-      nav.handlePasteText(text);
-    },
-  };
+function renderRow(
+  props: GridViewProps,
+  previewMap: ReadonlyMap<string, ConversionRow>,
+  rowIndex: number,
+): ReactElement | null {
+  const record = props.records[rowIndex];
+  if (!record) return null;
+  return (
+    <GridRow
+      key={record.id}
+      record={record}
+      rowIndex={rowIndex}
+      fields={props.table.fields}
+      plan={props.plan}
+      convertingFieldId={props.convertingFieldId}
+      nav={props.nav}
+      previewRow={previewMap.get(record.id)}
+      onOpenRow={props.rowActions.onOpen}
+      onDeleteRow={props.rowActions.onDelete}
+    />
+  );
 }
 
-function GridRowsBody(props: GridViewProps): ReactElement {
-  const { table, records, showSkeleton, plan } = props;
+function GridRowsBody(props: GridViewProps & { readonly win: RowWindowState }): ReactElement {
+  const { table, showSkeleton, plan, win } = props;
+  const previewMap = useMemo(
+    () => new Map<string, ConversionRow>(plan?.rows.map((r) => [r.recordId, r]) ?? []),
+    [plan],
+  );
   if (showSkeleton) return <GridSkeleton fields={table.fields} />;
-  const previewMap = new Map<string, ConversionRow>(plan?.rows.map((r) => [r.recordId, r]) ?? []);
+  const colSpan = table.fields.length + 1;
+  const visibleRows: ReactElement[] = [];
+  for (let i = win.start; i < win.end; i += 1) {
+    const rowEl = renderRow(props, previewMap, i);
+    if (rowEl) visibleRows.push(rowEl);
+  }
   return (
     <tbody>
-      {records.map((record, rowIndex) => (
-        <GridRow
-          key={record.id}
-          record={record}
-          rowIndex={rowIndex}
-          fields={table.fields}
-          plan={plan}
-          convertingFieldId={props.convertingFieldId}
-          nav={props.nav}
-          previewRow={previewMap.get(record.id)}
-          onDeleteRow={props.rowActions.onDelete}
-        />
-      ))}
+      {win.editingAbove !== null && renderRow(props, previewMap, win.editingAbove)}
+      <SpacerRow height={win.topHeight} colSpan={colSpan} />
+      {visibleRows}
+      <SpacerRow height={win.bottomHeight} colSpan={colSpan} />
+      {win.editingBelow !== null && renderRow(props, previewMap, win.editingBelow)}
     </tbody>
   );
 }
 
-/** Renders the scrollable desktop grid with sticky columns, roving focus, and in-place conversion preview. */
+function useGridScrollSync(
+  scrollRef: RefObject<HTMLDivElement | null>,
+  records: readonly TableRecord[],
+): void {
+  useEffect(() => {
+    registerRecordLookup((id) => records.findIndex((r) => r.id === id));
+    return () => {
+      registerRecordLookup(null);
+    };
+  }, [records]);
+
+  useEffect(() => {
+    const el = scrollRef.current;
+    if (!el) return;
+    const maxTop = Math.max(0, records.length * ROW_HEIGHT - el.clientHeight);
+    if (el.scrollTop > maxTop) el.scrollTop = 0;
+  }, [records.length, scrollRef]);
+}
+
+function GridTable(props: GridViewProps & { readonly win: RowWindowState }): ReactElement {
+  const { table, records, plan, nav, win } = props;
+  return (
+    <table
+      role="grid"
+      aria-label={table.name}
+      aria-multiselectable="true"
+      aria-rowcount={records.length + 2}
+      className="data-grid"
+    >
+      <colgroup>
+        <col className="col-rownum" />
+        {table.fields.map((f) => (
+          <col key={f.id} className={colClass(f, plan?.fieldId === f.id)} />
+        ))}
+      </colgroup>
+      <GridHead fields={table.fields} plan={plan} onStartPreview={props.previewActions.onStart} />
+      <GridRowsBody {...props} win={win} />
+      <GridFooter table={table} records={records} range={nav.range} />
+    </table>
+  );
+}
+
+/** Renders the scrollable desktop grid with sticky columns, range selection, and row windowing. */
 export function GridView(props: GridViewProps): ReactElement {
-  const { table, records, totalRecords, showSkeleton, plan, nav } = props;
+  const { table, records, totalRecords, showSkeleton, nav } = props;
+  const scrollRef = useRef<HTMLDivElement>(null);
+  const editingRowIndex = useMemo(() => {
+    if (!nav.editing) return null;
+    const idx = records.findIndex((r) => r.id === nav.editing?.recordId);
+    return idx >= 0 ? idx : null;
+  }, [nav.editing, records]);
+  const win = useRowWindow(scrollRef, records.length, editingRowIndex);
+  useGridScrollSync(scrollRef, records);
+
   if (!showSkeleton && records.length === 0) {
     return (
       <EmptyState
@@ -167,9 +189,16 @@ export function GridView(props: GridViewProps): ReactElement {
       />
     );
   }
-  const clip = createClipboardHandlers(table, records, nav);
+  const clip = createGridClipboardHandlers({
+    table,
+    records,
+    range: nav.range,
+    isEditing: Boolean(nav.editing),
+    handlePasteText: nav.handlePasteText,
+  });
   return (
     <div
+      ref={scrollRef}
       className="grid-scroll"
       onCopy={clip.onCopy}
       onPaste={clip.onPaste}
@@ -177,17 +206,7 @@ export function GridView(props: GridViewProps): ReactElement {
         if (!e.currentTarget.contains(e.relatedTarget)) nav.pinRow(null);
       }}
     >
-      <table role="grid" aria-label={table.name} className="data-grid">
-        <colgroup>
-          <col className="col-rownum" />
-          {table.fields.map((f) => (
-            <col key={f.id} className={colClass(f, plan?.fieldId === f.id)} />
-          ))}
-        </colgroup>
-        <GridHead fields={table.fields} plan={plan} onStartPreview={props.previewActions.onStart} />
-        <GridRowsBody {...props} />
-        <GridFooter table={table} records={records} />
-      </table>
+      <GridTable {...props} win={win} />
     </div>
   );
 }

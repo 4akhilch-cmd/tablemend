@@ -41,7 +41,7 @@
 }
 
 .col-rownum {
-  width: 56px;
+  width: 68px;
 }
 
 .col-job {
@@ -73,9 +73,9 @@
   position: sticky;
   left: 0;
   z-index: 2;
-  width: 56px;
-  min-width: 56px;
-  max-width: 56px;
+  width: 68px;
+  min-width: 68px;
+  max-width: 68px;
   background: var(--paper);
   text-align: right;
   color: var(--muted);
@@ -89,7 +89,7 @@
 
 .sticky-first {
   position: sticky;
-  left: 56px;
+  left: 68px;
   z-index: 2;
   background: var(--paper);
   border-right: 2px solid var(--line-strong);
@@ -212,6 +212,7 @@
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+  user-select: none;
 }
 
 .grid-cell:not(.sticky-first) {
@@ -222,10 +223,47 @@
   text-align: right;
 }
 
-.grid-cell-selected {
+.data-grid td.grid-cell-in-range {
+  background: var(--accent-tint);
+  --rt: 0 0 0 0 transparent;
+  --rb: 0 0 0 0 transparent;
+  --rl: 0 0 0 0 transparent;
+  --rr: 0 0 0 0 transparent;
+  box-shadow: var(--rt), var(--rb), var(--rl), var(--rr);
+}
+
+.data-grid td.grid-cell-range-top {
+  --rt: inset 0 1px 0 0 var(--accent);
+}
+
+.data-grid td.grid-cell-range-bottom {
+  --rb: inset 0 -1px 0 0 var(--accent);
+}
+
+.data-grid td.grid-cell-range-left {
+  --rl: inset 1px 0 0 0 var(--accent);
+}
+
+.data-grid td.grid-cell-range-right {
+  --rr: inset -1px 0 0 0 var(--accent);
+}
+
+.data-grid td.grid-cell-selected {
+  background: var(--paper);
   outline: 2px solid var(--accent);
   outline-offset: -2px;
   z-index: 1;
+}
+
+.data-grid td.sticky-first.grid-cell-selected {
+  z-index: 3;
+}
+
+.data-grid .grid-spacer-row td {
+  padding: 0;
+  border: 0;
+  height: auto;
+  background: transparent;
 }
 
 /* Inside the cell, so the sticky neighbours can't cover the keyboard focus ring. */

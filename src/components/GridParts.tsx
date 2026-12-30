@@ -1,5 +1,6 @@
 /** @file Sub-components for GridView: skeleton rows, row number cell, and data row. */
 import type { ReactElement } from 'react';
+import { isCellInRange, isSingleCell, rangeEdges } from '../core/range';
 import type { ConversionPlan, ConversionRow, Field, TableRecord } from '../core/types';
 import type { GridNavController } from '../hooks/useGridNav';
 import { GridCell } from './GridCell';
@@ -37,6 +38,7 @@ export interface GridRowProps {
   readonly convertingFieldId: string | null;
   readonly nav: GridNavController;
   readonly previewRow: ConversionRow | undefined;
+  readonly onOpenRow: (recordId: string) => void;
   readonly onDeleteRow: (recordId: string) => void;
 }
 
@@ -44,6 +46,7 @@ function RowNumCell(props: {
   readonly rowIndex: number;
   readonly label: string;
   readonly disabled: boolean;
+  readonly onOpen: () => void;
   readonly onDelete: () => void;
 }): ReactElement {
   return (
@@ -53,6 +56,7 @@ function RowNumCell(props: {
           rowNumber={props.rowIndex + 1}
           recordLabel={props.label}
           disabled={props.disabled}
+          onOpen={props.onOpen}
           onDelete={props.onDelete}
         />
         <span>{props.rowIndex + 1}</span>
@@ -61,21 +65,28 @@ function RowNumCell(props: {
   );
 }
 
-/** Renders one data row in the desktop grid with row menu and interactive cells. */
-export function GridRow(props: GridRowProps): ReactElement {
-  const { record, rowIndex, fields, plan, convertingFieldId, nav, previewRow, onDeleteRow } = props;
-  const cells = fields.map((field, colIndex) => (
+function renderGridCell(props: GridRowProps, field: Field, colIndex: number): ReactElement {
+  const { record, rowIndex, plan, convertingFieldId, nav, previewRow } = props;
+  const inRange = isCellInRange(nav.range, rowIndex, colIndex);
+  const edges =
+    !isSingleCell(nav.range) && inRange ? rangeEdges(nav.range, rowIndex, colIndex) : null;
+  return (
     <GridCell
       key={field.id}
       record={record}
       field={field}
       rowIndex={rowIndex}
       colIndex={colIndex}
-      isSelected={nav.selected.row === rowIndex && nav.selected.col === colIndex}
+      isActive={nav.selected.row === rowIndex && nav.selected.col === colIndex}
+      isInRange={inRange}
+      rangeEdges={edges}
       editing={nav.editing}
       previewRow={plan?.fieldId === field.id ? previewRow : undefined}
       isConverting={convertingFieldId === field.id}
       onSelect={nav.selectCell}
+      onExtendSelection={nav.extendSelection}
+      onStartDrag={nav.startDrag}
+      onDragEnter={nav.dragEnter}
       onStartEdit={nav.startEdit}
       onUpdateRaw={nav.updateRaw}
       onCommitEdit={nav.commitEdit}
@@ -84,19 +95,28 @@ export function GridRow(props: GridRowProps): ReactElement {
       }}
       onCancelEdit={nav.cancelEdit}
       onKeyDown={nav.handleCellKeyDown}
+      onOpenRow={props.onOpenRow}
     />
-  ));
+  );
+}
+
+/** Renders one data row in the desktop grid with row menu and interactive cells. */
+export function GridRow(props: GridRowProps): ReactElement {
+  const { record, rowIndex, fields, plan } = props;
   return (
-    <tr role="row">
+    <tr role="row" aria-rowindex={rowIndex + 2}>
       <RowNumCell
         rowIndex={rowIndex}
         label={String(record.values['job'] ?? '')}
         disabled={Boolean(plan)}
+        onOpen={() => {
+          props.onOpenRow(record.id);
+        }}
         onDelete={() => {
-          onDeleteRow(record.id);
+          props.onDeleteRow(record.id);
         }}
       />
-      {cells}
+      {fields.map((field, colIndex) => renderGridCell(props, field, colIndex))}
     </tr>
   );
 }

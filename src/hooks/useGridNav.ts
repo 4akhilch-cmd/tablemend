@@ -1,11 +1,7 @@
-/** @file Roving focus, keyboard navigation, inline editing, and copy/paste for the desktop grid. */
+/** @file Roving focus, range selection, keyboard navigation, inline editing, and copy/paste. */
 import { useCallback, useState } from 'react';
-import {
-  computePasteChanges,
-  formatPasteSkipNotice,
-  parsePasteGrid,
-} from '../components/conversionText';
 import { parseCell } from '../core/cells';
+import type { CellRange } from '../core/range';
 import type { CellValue, Field } from '../core/types';
 import type { CommitMove, EditingCell, GridPos, UseGridNavOptions } from './gridNavHelpers';
 import {
@@ -15,15 +11,18 @@ import {
   rawValueForEdit,
   returnToInvalidInput,
 } from './gridNavHelpers';
+import { useGridClipboard } from './useGridClipboard';
+import type { GridRangeController, RangeActions, RangeDragActions } from './useGridRange';
+import { useGridRange } from './useGridRange';
 
 export type { EditingCell, GridPos, UseGridNavOptions } from './gridNavHelpers';
 
 /** Return API of useGridNav. */
-export interface GridNavController {
+export interface GridNavController extends RangeActions, RangeDragActions {
   readonly selected: GridPos;
+  readonly range: CellRange;
   readonly editing: EditingCell | null;
   readonly pinnedRecordId: string | null;
-  readonly selectCell: (row: number, col: number, moveFocus?: boolean) => void;
   readonly startEdit: (row: number, col: number, initialRaw?: string) => void;
   readonly updateRaw: (raw: string) => void;
   readonly commitEdit: (move?: CommitMove) => void;
@@ -38,6 +37,7 @@ export interface GridNavController {
   readonly pinRow: (recordId: string | null) => void;
   readonly handleCellKeyDown: (event: React.KeyboardEvent, row: number, col: number) => void;
   readonly handlePasteText: (text: string) => void;
+  readonly clearRange: () => void;
 }
 
 function useGridCommit(
@@ -126,89 +126,85 @@ function useGridEditing(
   return { editing, startEdit, updateRaw, commitEdit, commitDirectValue, cancelEdit };
 }
 
-function useGridPaste(
+function useCellKeyHandler(
   options: UseGridNavOptions,
-  safeSelected: GridPos,
-  isEditing: boolean,
-): (text: string) => void {
-  const { fields, records, isPreviewing, run, onNotice } = options;
+  rangeApi: GridRangeController,
+  startEdit: (row: number, col: number, initialRaw?: string) => void,
+  clearRange: () => void,
+) {
   return useCallback(
-    (text: string) => {
-      if (isPreviewing || isEditing || records.length === 0) return;
-      const { changes, skipped } = computePasteChanges({
-        fields,
-        records,
-        startRow: safeSelected.row,
-        startCol: safeSelected.col,
-        matrix: parsePasteGrid(text),
-      });
-      if (changes.length > 0) {
-        run({ type: 'setCells', label: `Paste ${String(changes.length)} cells`, changes });
-      }
-      if (skipped > 0) onNotice(formatPasteSkipNotice(changes.length, skipped));
-    },
-    [fields, isEditing, isPreviewing, onNotice, records, run, safeSelected.col, safeSelected.row],
-  );
-}
-
-function useGridSelection(options: UseGridNavOptions) {
-  const [selected, setSelected] = useState<GridPos>({ row: 0, col: 0 });
-  const [pinnedRecordId, setPinnedRecordId] = useState<string | null>(null);
-  const safeSelected: GridPos = {
-    row: clampIndex(selected.row, options.records.length),
-    col: clampIndex(selected.col, options.fields.length),
-  };
-  const selectCell = useCallback(
-    (row: number, col: number, moveFocus = false) => {
-      const next = {
-        row: clampIndex(row, options.records.length),
-        col: clampIndex(col, options.fields.length),
-      };
-      setSelected(next);
-      const nextRec = options.records[next.row];
-      if (pinnedRecordId && nextRec && nextRec.id !== pinnedRecordId) setPinnedRecordId(null);
-      if (moveFocus) focusGridCellDom(next.row, next.col);
-    },
-    [options.fields.length, options.records, pinnedRecordId],
-  );
-  return { safeSelected, pinnedRecordId, setPinnedRecordId, selectCell };
-}
-
-/** Manages grid selection, roving tabIndex, inline editing, keyboard navigation, and clipboard paste. */
-export function useGridNav(options: UseGridNavOptions): GridNavController {
-  const sel = useGridSelection(options);
-  const editApi = useGridEditing(options, sel.safeSelected, sel.selectCell, sel.setPinnedRecordId);
-  const hasError = Boolean(editApi.editing?.error);
-  const selectBase = sel.selectCell;
-  const selectCell = useCallback(
-    (row: number, col: number, moveFocus?: boolean) => {
-      if (!hasError) selectBase(row, col, moveFocus);
-    },
-    [hasError, selectBase],
-  );
-  const handlePasteText = useGridPaste(options, sel.safeSelected, Boolean(editApi.editing));
-  const handleCellKeyDown = useCallback(
     (event: React.KeyboardEvent, row: number, col: number) => {
       dispatchGridKey({
         event,
         pos: { row, col },
+        range: rangeApi.range,
         options,
-        selectCell: sel.selectCell,
-        startEdit: editApi.startEdit,
-        clearCell: (recordId, field) => {
-          editApi.commitDirectValue(recordId, field, null);
-        },
+        selectCell: rangeApi.selectCell,
+        extendSelection: rangeApi.extendSelection,
+        selectAll: rangeApi.selectAll,
+        collapseRange: rangeApi.collapseRange,
+        startEdit,
+        clearRange,
       });
     },
-    [editApi, options, sel.selectCell],
+    [clearRange, options, rangeApi, startEdit],
+  );
+}
+
+function useGuardedSelection(rangeApi: GridRangeController, hasError: boolean) {
+  const selectCell = useCallback(
+    (row: number, col: number, moveFocus?: boolean) => {
+      if (!hasError) rangeApi.selectCell(row, col, moveFocus);
+    },
+    [hasError, rangeApi],
+  );
+  const startDrag = useCallback(
+    (row: number, col: number, shiftKey: boolean) => {
+      if (!hasError) rangeApi.startDrag(row, col, shiftKey);
+    },
+    [hasError, rangeApi],
+  );
+  return { selectCell, startDrag };
+}
+
+/** Manages grid range selection, roving tabIndex, inline editing, navigation, and clipboard. */
+export function useGridNav(options: UseGridNavOptions): GridNavController {
+  const rangeApi = useGridRange({
+    rowCount: options.records.length,
+    colCount: options.fields.length,
+    records: options.records,
+  });
+  const selected = rangeApi.range.focus;
+  const editApi = useGridEditing(
+    options,
+    selected,
+    rangeApi.selectCell,
+    rangeApi.setPinnedRecordId,
+  );
+  const guarded = useGuardedSelection(rangeApi, Boolean(editApi.editing?.error));
+  const clipApi = useGridClipboard({
+    fields: options.fields,
+    records: options.records,
+    range: rangeApi.range,
+    isPreviewing: options.isPreviewing,
+    isEditing: Boolean(editApi.editing),
+    run: options.run,
+    onNotice: options.onNotice,
+  });
+  const handleCellKeyDown = useCellKeyHandler(
+    options,
+    rangeApi,
+    editApi.startEdit,
+    clipApi.clearRange,
   );
   return {
-    selected: sel.safeSelected,
-    pinnedRecordId: sel.pinnedRecordId,
-    selectCell,
-    pinRow: sel.setPinnedRecordId,
-    handleCellKeyDown,
-    handlePasteText,
+    ...rangeApi,
     ...editApi,
+    ...clipApi,
+    selected,
+    selectCell: guarded.selectCell,
+    startDrag: guarded.startDrag,
+    pinRow: rangeApi.setPinnedRecordId,
+    handleCellKeyDown,
   };
 }

@@ -1,4 +1,4 @@
-/** @file Accessible per-row action menu with immediate Undo-able Delete row. */
+/** @file Accessible per-row action menu with Open and immediate Undo-able Delete row. */
 import type { ReactElement } from 'react';
 import { useCallback, useRef, useState } from 'react';
 import { useDismissableMenu } from '../hooks/useDismissableMenu';
@@ -9,12 +9,22 @@ export interface RowMenuProps {
   readonly rowNumber: number;
   readonly recordLabel: string;
   readonly disabled: boolean;
+  readonly onOpen: () => void;
   readonly onDelete: () => void;
 }
 
-function RowMenuPopover({ onPickDelete }: { readonly onPickDelete: () => void }): ReactElement {
+function RowMenuPopover({
+  onPickOpen,
+  onPickDelete,
+}: {
+  readonly onPickOpen: () => void;
+  readonly onPickDelete: () => void;
+}): ReactElement {
   return (
     <div role="menu" className="popover-menu">
+      <button type="button" role="menuitem" className="popover-item" onClick={onPickOpen}>
+        Open
+      </button>
       <button
         type="button"
         role="menuitem"
@@ -28,19 +38,17 @@ function RowMenuPopover({ onPickDelete }: { readonly onPickDelete: () => void })
   );
 }
 
-/** Renders the row menu trigger and popover with a Delete row button. */
+/** Renders the row menu trigger and popover with Open and Delete row actions. */
 export function RowMenu(props: RowMenuProps): ReactElement {
-  const { rowNumber, recordLabel, disabled, onDelete } = props;
+  const { rowNumber, recordLabel, disabled, onOpen, onDelete } = props;
   const [open, setOpen] = useState(false);
   const wrapRef = useRef<HTMLDivElement>(null);
   const close = useCallback(() => {
     setOpen(false);
   }, []);
   useDismissableMenu(open, wrapRef, close);
-
-  const label = recordLabel
-    ? `Row ${String(rowNumber)} actions for ${recordLabel}`
-    : `Row ${String(rowNumber)} actions`;
+  const suffix = recordLabel ? ` for ${recordLabel}` : '';
+  const label = `Row ${String(rowNumber)} actions${suffix}`;
 
   return (
     <div ref={wrapRef} className="row-menu-wrap">
@@ -59,6 +67,10 @@ export function RowMenu(props: RowMenuProps): ReactElement {
       </button>
       {open && (
         <RowMenuPopover
+          onPickOpen={() => {
+            close();
+            onOpen();
+          }}
           onPickDelete={() => {
             close();
             onDelete();
