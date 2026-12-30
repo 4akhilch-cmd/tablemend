@@ -143,6 +143,20 @@ function applySetFieldType(
   };
 }
 
+function applyBatch(table: Table, command: Extract<Command, { type: 'batch' }>): CommandResult {
+  let current = table;
+  const inverses: Command[] = [];
+  for (const sub of command.commands) {
+    const result = applyCommand(current, sub);
+    current = result.table;
+    inverses.push(result.inverse);
+  }
+  return {
+    table: current,
+    inverse: { type: 'batch', label: command.label, commands: inverses.toReversed() },
+  };
+}
+
 /**
  * Applies a command to a table without mutating it and returns the next table
  * paired with an inverse command that restores the exact previous table.
@@ -157,5 +171,7 @@ export function applyCommand(table: Table, command: Command): CommandResult {
       return applyRemoveRecords(table, command);
     case 'setFieldType':
       return applySetFieldType(table, command);
+    case 'batch':
+      return applyBatch(table, command);
   }
 }

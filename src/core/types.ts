@@ -69,6 +69,11 @@ export type Command =
       readonly fieldId: string;
       readonly fieldType: FieldType;
       readonly values: Readonly<Record<string, CellValue>>;
+    }
+  | {
+      readonly type: 'batch';
+      readonly label: string;
+      readonly commands: readonly Command[];
     };
 
 /** What a conversion does to one cell. */
