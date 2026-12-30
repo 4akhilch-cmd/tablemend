@@ -103,6 +103,7 @@ export function GridCell(props: GridCellProps): ReactElement {
     <td
       role="gridcell"
       data-grid-cell={`${String(rowIndex)}-${String(colIndex)}`}
+      data-record-id={record.id}
       tabIndex={isSelected ? 0 : -1}
       aria-selected={isSelected}
       className={className}

@@ -10,6 +10,7 @@ import type {
   Table,
   TableRecord,
 } from '../core/types';
+import type { NewRowController } from '../hooks/useNewRow';
 import { ConversionPreviewCell } from './ConversionPreviewCell';
 import { readFormattedField } from './conversionText';
 import type { PreviewActions, RowActions } from './EmptyState';
@@ -25,6 +26,7 @@ export interface PhoneListViewProps {
   readonly run: (command: Command) => void;
   readonly previewActions: PreviewActions;
   readonly rowActions: RowActions;
+  readonly newRow: NewRowController;
 }
 
 function previewClass(row: ConversionRow): string {
@@ -166,7 +168,7 @@ function PhonePreviewFooter(props: { readonly actions: PreviewActions }): ReactE
   );
 }
 
-function usePhoneSheet() {
+function usePhoneSheet(newRow: NewRowController) {
   const [editingId, setEditingId] = useState<string | null>(null);
   const triggerRef = useRef<HTMLButtonElement | null>(null);
   const openRecord = (id: string, btn: HTMLButtonElement): void => {
@@ -175,17 +177,18 @@ function usePhoneSheet() {
   };
   const closeSheet = (): void => {
     setEditingId(null);
+    newRow.forgetNewRow();
     window.requestAnimationFrame(() => {
       triggerRef.current?.focus();
     });
   };
-  return { editingId, openRecord, closeSheet };
+  return { editingId: editingId ?? newRow.newRowId, openRecord, closeSheet };
 }
 
 /** Renders the mobile card list with top conversion trigger, in-card preview, and edit sheet. */
 export function PhoneListView(props: PhoneListViewProps): ReactElement {
   const { table, records, totalRecords, plan, run, previewActions, rowActions } = props;
-  const sheet = usePhoneSheet();
+  const sheet = usePhoneSheet(props.newRow);
   if (records.length === 0) {
     return (
       <EmptyState

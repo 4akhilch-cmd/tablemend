@@ -28,7 +28,8 @@ export interface GridNavController {
     move?: 'down' | 'right',
   ) => void;
   readonly cancelEdit: () => void;
-  readonly clearPinnedRow: () => void;
+  /** Keeps one row visible even if the filter would hide it; null lets go. */
+  readonly pinRow: (recordId: string | null) => void;
   readonly handleCellKeyDown: (event: React.KeyboardEvent, row: number, col: number) => void;
   readonly handlePasteText: (text: string) => void;
 }
@@ -161,10 +162,7 @@ function useGridSelection(options: UseGridNavOptions) {
     },
     [options.fields.length, options.records, pinnedRecordId],
   );
-  const clearPinnedRow = useCallback(() => {
-    setPinnedRecordId(null);
-  }, []);
-  return { safeSelected, pinnedRecordId, setPinnedRecordId, selectCell, clearPinnedRow };
+  return { safeSelected, pinnedRecordId, setPinnedRecordId, selectCell };
 }
 
 /** Manages grid selection, roving tabIndex, inline editing, keyboard navigation, and clipboard paste. */
@@ -191,7 +189,7 @@ export function useGridNav(options: UseGridNavOptions): GridNavController {
     selected: sel.safeSelected,
     pinnedRecordId: sel.pinnedRecordId,
     selectCell: sel.selectCell,
-    clearPinnedRow: sel.clearPinnedRow,
+    pinRow: sel.setPinnedRecordId,
     handleCellKeyDown,
     handlePasteText,
     ...editApi,

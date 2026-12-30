@@ -228,6 +228,11 @@
   z-index: 1;
 }
 
+/* Inside the cell, so the sticky neighbours can't cover the keyboard focus ring. */
+td.grid-cell:focus-visible {
+  outline-offset: -2px;
+}
+
 .grid-cell-editing {
   padding: 0;
   overflow: visible;

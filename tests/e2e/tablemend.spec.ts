@@ -84,6 +84,34 @@ test.describe('Tablemend core workflows', () => {
     expect(errors).toEqual([]);
   });
 
+  test('a new row comes to you, and keyboard focus stays visible', async ({ page }, testInfo) => {
+    await page.goto('/');
+    await page
+      .getByRole('button', { name: /new row|add row/i })
+      .first()
+      .click();
+    if (testInfo.project.name === 'phone-390') {
+      await expect(page.getByText('Edit repair')).toBeVisible();
+      return;
+    }
+    const focused = page.locator('[data-grid-cell="14-0"]');
+    await expect(focused).toBeFocused();
+    await page.keyboard.press('ArrowUp');
+    await expect(page.locator('[data-grid-cell="13-0"]')).toHaveCSS('outline-offset', '-2px');
+  });
+
+  test('a dropped card moves and stops looking dragged', async ({ page }, testInfo) => {
+    test.skip(testInfo.project.name !== 'desktop', 'Phones use Move to');
+    await page.goto('/');
+    await page.getByRole('tab', { name: 'Board' }).click();
+    const card = page.getByText('Check emergency stop switches');
+    await card.dragTo(page.getByText('Rewire soldering station #4'));
+    await expect(
+      page.getByRole('region', { name: 'Done' }).getByText('Check emergency stop switches'),
+    ).toBeVisible();
+    await expect(page.locator('.board-card-dragging')).toHaveCount(0);
+  });
+
   test('sticky Job column never covers Status column before or after horizontal scroll', async ({
     page,
   }, testInfo) => {

@@ -139,12 +139,22 @@ function createMoveHandler(
   };
 }
 
+/** Which card is being dragged and which column it is over. */
+function useCardDrag() {
+  const [draggingId, setDraggingId] = useState<string | null>(null);
+  const [overCol, setOverCol] = useState<string | null>(null);
+  const endDrag = (): void => {
+    setDraggingId(null);
+    setOverCol(null);
+  };
+  return { draggingId, setDraggingId, overCol, setOverCol, endDrag };
+}
+
 /** Renders the status board grouped by select options, with a status switcher on phone viewports. */
 export function BoardView(props: BoardViewProps): ReactElement {
   const { table, records, statusField, isPhone, run } = props;
   const columns = boardColumns(table, records, statusField.id);
-  const [draggingId, setDraggingId] = useState<string | null>(null);
-  const [overCol, setOverCol] = useState<string | null>(null);
+  const { draggingId, setDraggingId, overCol, setOverCol, endDrag } = useCardDrag();
   const [activeKey, setActiveKey] = useState<string>(() => columnKey(columns[0]?.option ?? null));
   const moveRecord = createMoveHandler(table, statusField, run);
   const visibleCols = isPhone ? columns.filter((c) => columnKey(c.option) === activeKey) : columns;
@@ -166,12 +176,12 @@ export function BoardView(props: BoardViewProps): ReactElement {
             draggingId={draggingId}
             isOver={overCol === columnKey(column.option)}
             onDragStart={setDraggingId}
-            onDragEnd={() => {
-              setDraggingId(null);
-              setOverCol(null);
-            }}
+            onDragEnd={endDrag}
             onDragOverCol={setOverCol}
-            onDropRecord={moveRecord}
+            onDropRecord={(recordId, optionId) => {
+              endDrag();
+              moveRecord(recordId, optionId);
+            }}
             onMoveTo={moveRecord}
           />
         ))}

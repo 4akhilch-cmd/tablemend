@@ -174,7 +174,7 @@ export function GridView(props: GridViewProps): ReactElement {
       onCopy={clip.onCopy}
       onPaste={clip.onPaste}
       onBlur={(e) => {
-        if (!e.currentTarget.contains(e.relatedTarget)) nav.clearPinnedRow();
+        if (!e.currentTarget.contains(e.relatedTarget)) nav.pinRow(null);
       }}
     >
       <table role="grid" aria-label={table.name} className="data-grid">

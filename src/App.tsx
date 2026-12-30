@@ -130,6 +130,7 @@ function AppMain(props: {
         plan={state.preview.plan}
         convertingFieldId={state.preview.convertingFieldId}
         nav={state.nav}
+        newRow={state.newRow}
         run={state.store.run}
         previewActions={{
           onStart: state.preview.startPreview,
@@ -178,7 +179,7 @@ export function App(): ReactElement {
   const isPhone = useMediaQuery('(max-width: 720px)');
   const state = useAppState(isPhone);
   const showSkeleton = useDelayedLoading(state.store.saveState === 'loading');
-  const cmds = useAppCommands(state.store, state.setUiNotice);
+  const cmds = useAppCommands(state.store, state.setUiNotice, state.newRow.showNewRow);
   const statusField = state.store.table.fields.find((f) => f.type === 'select');
   useAppShortcutBinding(state, cmds);
 

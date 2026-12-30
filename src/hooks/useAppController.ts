@@ -4,6 +4,7 @@ import type { ViewMode } from '../components/TopBar';
 import type { CellValue, Field, TableRecord } from '../core/types';
 import { EMPTY_VIEW, visibleRecords } from '../core/view';
 import { useGridNav } from './useGridNav';
+import { useNewRow } from './useNewRow';
 import { usePreview } from './usePreview';
 import { useTableStore } from './useTableStore';
 
@@ -54,6 +55,7 @@ function useInternalAppState(isPhone: boolean) {
     run: store.run,
     onNotice,
   });
+  const newRow = useNewRow(nav.pinRow);
   if (nav.pinnedRecordId !== pinnedId) setPinnedId(nav.pinnedRecordId);
   return {
     store,
@@ -66,6 +68,7 @@ function useInternalAppState(isPhone: boolean) {
     preview,
     records,
     nav,
+    newRow,
   };
 }
 
@@ -73,6 +76,7 @@ function useInternalAppState(isPhone: boolean) {
 export function useAppCommands(
   store: ReturnType<typeof useTableStore>,
   setUiNotice: (n: NoticeState | null) => void,
+  showNewRow: (recordId: string) => void,
 ): {
   readonly onUndo: () => void;
   readonly onRedo: () => void;
@@ -89,12 +93,12 @@ export function useAppCommands(
     store.redo();
   }, [setUiNotice, store]);
   const onAdd = useCallback(() => {
-    store.run({
-      type: 'insertRecords',
-      label: 'Add row',
-      items: [{ index: store.table.records.length, record: createBlankRecord(store.table.fields) }],
-    });
-  }, [store]);
+    const record = createBlankRecord(store.table.fields);
+    const items = [{ index: store.table.records.length, record }];
+    store.run({ type: 'insertRecords', label: 'Add row', items });
+    setUiNotice({ text: 'Row added.', showUndo: true });
+    showNewRow(record.id);
+  }, [setUiNotice, showNewRow, store]);
   const onDelete = useCallback(
     (recordId: string) => {
       setUiNotice(null);

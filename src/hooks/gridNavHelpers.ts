@@ -46,6 +46,17 @@ export function focusGridCellDom(row: number, col: number): void {
   });
 }
 
+/** Focuses and selects the first cell of a row that was just added, once it is on screen. */
+export function focusNewRowDom(recordId: string): void {
+  window.requestAnimationFrame(() => {
+    const cell = document.querySelector<HTMLElement>(
+      `[data-record-id="${CSS.escape(recordId)}"][data-grid-cell$="-0"]`,
+    );
+    cell?.click();
+    cell?.focus();
+  });
+}
+
 function stepAxis(current: number, delta: number, max: number, jump: boolean): number {
   if (jump) return delta < 0 ? 0 : clampIndex(max - 1, max);
   return clampIndex(current + delta, max);
