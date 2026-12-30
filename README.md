@@ -43,6 +43,8 @@ Table apps can change a text column to numbers by keeping the first number they 
 
 Converting any column except Time needed, form view, grouping, accounts, a server, formulas, sharing and dark mode.
 
+Built in one day, 30 December 2026, in one long session. That is why the commits are close together.
+
 ## Run it
 
 ```bash

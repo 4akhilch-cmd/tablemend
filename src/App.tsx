@@ -214,7 +214,7 @@ function useAppShortcutBinding(state: AppState, cmds: Cmds): void {
 
 /** Composes the full Tablemend workspace across desktop grid, status board, and phone layouts. */
 export function App(): ReactElement {
-  const isPhone = useMediaQuery('(max-width: 720px)');
+  const isPhone = useMediaQuery('(max-width: 768px)');
   const state = useAppState(isPhone);
   const showSkeleton = useDelayedLoading(state.store.saveState === 'loading');
   const cmds = useAppCommands(

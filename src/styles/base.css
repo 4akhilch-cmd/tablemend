@@ -466,15 +466,16 @@ a:focus-visible,
   justify-content: flex-end;
 }
 
-@media (min-width: 721px) and (max-width: 1024px) {
+@media (min-width: 769px) and (max-width: 1024px) {
   .record-panel {
-    position: absolute;
-    top: 0;
-    right: 0;
-    bottom: 0;
-    max-width: 100%;
-    z-index: 30;
-    box-shadow: var(--shadow-dialog);
+    flex-basis: 320px;
+    width: 320px;
+  }
+}
+
+@media (min-width: 769px) and (max-width: 900px) {
+  .brand-mark {
+    display: none;
   }
 }
 

@@ -146,3 +146,17 @@ test.describe('Links, history, and record panel', () => {
     await expect(firstCol.locator('.board-card')).toHaveCount(100);
   });
 });
+
+test('the grid follows the open row, and the panel never covers it', async ({ page }, testInfo) => {
+  test.skip(testInfo.project.name !== 'desktop', 'Panel is desktop only');
+  await page.setViewportSize({ width: 1024, height: 768 });
+  await page.goto('/?record=rec-3');
+  await expect(page.locator('[data-grid-cell="2-0"]')).toHaveAttribute('aria-selected', 'true');
+  await page.getByRole('button', { name: 'Next', exact: true }).click();
+  await expect(page.locator('[data-grid-cell="3-0"]')).toHaveAttribute('aria-selected', 'true');
+  const grid = await page.locator('.grid-scroll').boundingBox();
+  const panel = await page.locator('.record-panel').boundingBox();
+  expect((grid?.x ?? 0) + (grid?.width ?? 0)).toBeLessThanOrEqual((panel?.x ?? 0) + 1);
+  await page.keyboard.press('Escape');
+  await expect(page.locator('[data-grid-cell="3-0"]')).toBeFocused();
+});

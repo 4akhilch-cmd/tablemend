@@ -3,6 +3,8 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { ViewMode } from '../components/TopBar';
 import type { CellValue, Field, TableRecord } from '../core/types';
 import { EMPTY_VIEW, visibleRecords } from '../core/view';
+import { newRecordId } from '../lib/record-id';
+import { useFollowOpenRow } from './useFollowOpenRow';
 import { useGridNav } from './useGridNav';
 import { useNewRow } from './useNewRow';
 import { usePreview } from './usePreview';
@@ -30,11 +32,7 @@ function createBlankRecord(fields: readonly Field[]): TableRecord {
     field.id,
     field.type === 'select' ? (field.options?.[0]?.id ?? null) : null,
   ]);
-  const id =
-    typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
-      ? crypto.randomUUID()
-      : `rec-${String(Date.now())}`;
-  return { id, values: Object.fromEntries(entries) };
+  return { id: newRecordId(), values: Object.fromEntries(entries) };
 }
 
 function useNotices() {
@@ -52,7 +50,8 @@ function findOpenerTarget(
   opener: HTMLElement | null,
   lastRecordId: string | null,
 ): HTMLElement | null {
-  if (opener?.isConnected) return opener;
+  const openerId = opener?.dataset['recordId'] ?? lastRecordId;
+  if (opener?.isConnected && openerId === lastRecordId) return opener;
   if (!lastRecordId) return null;
   return document.querySelector<HTMLElement>(`[data-record-id="${CSS.escape(lastRecordId)}"]`);
 }
@@ -131,11 +130,6 @@ function useRecordSelection(options: RecordSelectionOptions) {
   return { activeRecord, openRecord, closeRecord, clearOpenRecord };
 }
 
-/** Manages all workspace state: store, route, record panel, shortcuts dialog, notices, preview, and grid nav. */
-export function useAppState(isPhone: boolean): ReturnType<typeof useInternalAppState> {
-  return useInternalAppState(isPhone);
-}
-
 function useGridAndNewRow(options: {
   readonly store: ReturnType<typeof useTableStore>;
   readonly isPreviewing: boolean;
@@ -178,6 +172,11 @@ function useViewAndPreview(
   return { route, navigate, preview, viewMode, changeView };
 }
 
+/** Manages all workspace state: store, route, record panel, shortcuts dialog, notices, preview, and grid nav. */
+export function useAppState(isPhone: boolean): ReturnType<typeof useInternalAppState> {
+  return useInternalAppState(isPhone);
+}
+
 function useInternalAppState(isPhone: boolean) {
   const store = useTableStore();
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
@@ -198,6 +197,7 @@ function useInternalAppState(isPhone: boolean) {
     onOpenRecord: sel.openRecord,
     onNotice,
   });
+  useFollowOpenRow(sel.activeRecord?.id ?? null, grid.records, grid.nav);
   return {
     store,
     viewMode: vp.viewMode,

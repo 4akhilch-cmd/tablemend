@@ -9,6 +9,7 @@ import {
 import type { PastePlan } from '../components/conversionText';
 import { formatRangeTsv, normalizeRange } from '../core/range';
 import type { CellRange } from '../core/range';
+import { newRecordId } from '../lib/record-id';
 import type { CellChange, Command, Field, Table, TableRecord } from '../core/types';
 
 /** Options for useGridClipboard. */
@@ -26,16 +27,6 @@ export interface UseGridClipboardOptions {
 export interface GridClipboardApi {
   readonly handlePasteText: (text: string) => void;
   readonly clearRange: () => void;
-}
-
-let fallbackSeq = 0;
-
-function makeRecordId(): string {
-  if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
-    return crypto.randomUUID();
-  }
-  fallbackSeq += 1;
-  return `rec-${String(Date.now())}-${String(fallbackSeq)}`;
 }
 
 function buildPasteCommand(plan: PastePlan): Command | null {
@@ -89,7 +80,7 @@ export function useGridClipboard(options: UseGridClipboardOptions): GridClipboar
         records,
         range,
         matrix: parsePasteGrid(text),
-        createId: makeRecordId,
+        createId: newRecordId,
       });
       const cmd = buildPasteCommand(plan);
       if (cmd) run(cmd);
