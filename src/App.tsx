@@ -1,9 +1,11 @@
-/** @file Root application component composing TopBar, Toolbar, WorkspaceView, and dialogs. */
+/** @file Root application component composing TopBar, Toolbar, WorkspaceView, RecordPanel, and dialogs. */
 import type { ReactElement } from 'react';
 import { useMemo } from 'react';
 import { AppFooter } from './components/AppFooter';
 import { NoticeBanner } from './components/NoticeBanner';
+import { PhoneEditSheet } from './components/PhoneEditSheet';
 import { PreviewBar } from './components/PreviewBar';
+import { RecordPanel } from './components/RecordPanel';
 import { ShortcutsDialog } from './components/ShortcutsDialog';
 import { Toolbar } from './components/Toolbar';
 import { TopBar } from './components/TopBar';
@@ -14,11 +16,16 @@ import { useDelayedLoading } from './hooks/useDelayedLoading';
 import { useGlobalShortcuts } from './hooks/useGlobalShortcuts';
 import { useMediaQuery } from './hooks/useMediaQuery';
 
-function ContextHint(props: {
+type AppState = ReturnType<typeof useAppState>;
+type Cmds = ReturnType<typeof useAppCommands>;
+
+function ContextHint({
+  isPhone,
+  state,
+}: {
   readonly isPhone: boolean;
-  readonly state: ReturnType<typeof useAppState>;
+  readonly state: AppState;
 }): ReactElement | null {
-  const { isPhone, state } = props;
   const timeField = state.store.table.fields.find((f) => f.id === 'time');
   const show =
     !isPhone && state.viewMode === 'table' && timeField?.type === 'text' && !state.preview.plan;
@@ -28,21 +35,21 @@ function ContextHint(props: {
   );
 }
 
-function AppBanners(props: {
+function AppBanners({
+  state,
+  isPhone,
+  onUndo,
+}: {
   readonly isPhone: boolean;
-  readonly state: ReturnType<typeof useAppState>;
+  readonly state: AppState;
   readonly onUndo: () => void;
 }): ReactElement {
-  const { state, isPhone, onUndo } = props;
   const activeMessage = state.uiNotice?.text ?? state.store.notice;
-  const showUndo = state.uiNotice
-    ? state.uiNotice.showUndo
-    : Boolean(state.store.notice?.startsWith('Deleted'));
+  const showUndo = state.uiNotice?.showUndo ?? Boolean(state.store.notice?.startsWith('Deleted'));
   const dismiss = (): void => {
     state.setUiNotice(null);
     state.store.dismissNotice();
   };
-
   return (
     <>
       <ContextHint isPhone={isPhone} state={state} />
@@ -70,8 +77,8 @@ function AppBanners(props: {
 }
 
 function AppHeader(props: {
-  readonly state: ReturnType<typeof useAppState>;
-  readonly cmds: ReturnType<typeof useAppCommands>;
+  readonly state: AppState;
+  readonly cmds: Cmds;
   readonly statusField: Field | undefined;
   readonly isPhone: boolean;
 }): ReactElement {
@@ -110,9 +117,39 @@ function AppHeader(props: {
   );
 }
 
+function RecordOverlay({
+  state,
+  cmds,
+  isPhone,
+}: {
+  readonly state: AppState;
+  readonly cmds: Cmds;
+  readonly isPhone: boolean;
+}): ReactElement | null {
+  const { activeRecord } = state;
+  if (!activeRecord) return null;
+  const common = {
+    record: activeRecord,
+    fields: state.store.table.fields,
+    run: state.store.run,
+    onDelete: cmds.onDelete,
+    onClose: state.closeRecord,
+  };
+  if (isPhone) return <PhoneEditSheet key={activeRecord.id} {...common} />;
+  return (
+    <RecordPanel
+      {...common}
+      records={state.records}
+      isGridEditing={Boolean(state.nav.editing)}
+      isBlockedByOverlay={state.shortcutsOpen || Boolean(state.preview.plan)}
+      onSelectRecord={state.openRecord}
+    />
+  );
+}
+
 function AppMain(props: {
-  readonly state: ReturnType<typeof useAppState>;
-  readonly cmds: ReturnType<typeof useAppCommands>;
+  readonly state: AppState;
+  readonly cmds: Cmds;
   readonly statusField: Field | undefined;
   readonly isPhone: boolean;
   readonly showSkeleton: boolean;
@@ -120,57 +157,57 @@ function AppMain(props: {
   const { state, cmds, statusField, isPhone, showSkeleton } = props;
   return (
     <main id="main" tabIndex={-1} className="workspace">
-      <WorkspaceView
-        viewMode={state.viewMode}
-        isPhone={isPhone}
-        showSkeleton={showSkeleton}
-        table={state.store.table}
-        records={state.records}
-        statusField={statusField}
-        plan={state.preview.plan}
-        convertingFieldId={state.preview.convertingFieldId}
-        nav={state.nav}
-        newRow={state.newRow}
-        run={state.store.run}
-        previewActions={{
-          onStart: state.preview.startPreview,
-          onConfirm: state.preview.confirmConvert,
-          onCancel: state.preview.cancelPreview,
-        }}
-        rowActions={{
-          onDelete: cmds.onDelete,
-          onAdd: cmds.onAdd,
-          onOpen: () => undefined,
-          onClearFilters: cmds.onClearFilters,
-        }}
-      />
+      <div className="workspace-content">
+        <WorkspaceView
+          viewMode={state.viewMode}
+          isPhone={isPhone}
+          showSkeleton={showSkeleton}
+          table={state.store.table}
+          records={state.records}
+          statusField={statusField}
+          plan={state.preview.plan}
+          convertingFieldId={state.preview.convertingFieldId}
+          nav={state.nav}
+          run={state.store.run}
+          previewActions={{
+            onStart: state.preview.startPreview,
+            onConfirm: state.preview.confirmConvert,
+            onCancel: state.preview.cancelPreview,
+          }}
+          rowActions={{
+            onDelete: cmds.onDelete,
+            onAdd: cmds.onAdd,
+            onOpen: state.openRecord,
+            onClearFilters: cmds.onClearFilters,
+          }}
+        />
+      </div>
+      <RecordOverlay state={state} cmds={cmds} isPhone={isPhone} />
     </main>
   );
 }
 
-function useAppShortcutBinding(
-  state: ReturnType<typeof useAppState>,
-  cmds: ReturnType<typeof useAppCommands>,
-): void {
+function useAppShortcutBinding(state: AppState, cmds: Cmds): void {
+  const { preview, shortcutsOpen, setShortcutsOpen } = state;
   useGlobalShortcuts(
     useMemo(
       () => ({
-        isPreviewing: Boolean(state.preview.plan),
-        isShortcutsOpen: state.shortcutsOpen,
+        isPreviewing: Boolean(preview.plan),
+        isShortcutsOpen: shortcutsOpen,
         onUndo: cmds.onUndo,
         onRedo: cmds.onRedo,
         onFocusSearch: () => {
           document.getElementById('table-search')?.focus();
         },
         onToggleShortcuts: () => {
-          state.setShortcutsOpen((prev) => !prev);
+          setShortcutsOpen((prev) => !prev);
         },
         onEscape: () => {
-          if (state.shortcutsOpen) state.setShortcutsOpen(false);
-          else if (state.preview.plan) state.preview.cancelPreview();
+          if (shortcutsOpen) setShortcutsOpen(false);
+          else if (preview.plan) preview.cancelPreview();
         },
       }),
-      [cmds.onRedo, cmds.onUndo, state],
+      [cmds.onRedo, cmds.onUndo, preview, setShortcutsOpen, shortcutsOpen],
     ),
   );
 }
@@ -180,10 +217,17 @@ export function App(): ReactElement {
   const isPhone = useMediaQuery('(max-width: 720px)');
   const state = useAppState(isPhone);
   const showSkeleton = useDelayedLoading(state.store.saveState === 'loading');
-  const cmds = useAppCommands(state.store, state.setUiNotice, state.newRow.showNewRow);
+  const cmds = useAppCommands(
+    state.store,
+    state.setUiNotice,
+    state.newRow.showNewRow,
+    state.clearOpenRecord,
+  );
   const statusField = state.store.table.fields.find((f) => f.type === 'select');
   useAppShortcutBinding(state, cmds);
-
+  const closeShortcuts = (): void => {
+    state.setShortcutsOpen(false);
+  };
   return (
     <>
       <AppHeader state={state} cmds={cmds} statusField={statusField} isPhone={isPhone} />
@@ -195,17 +239,15 @@ export function App(): ReactElement {
         showSkeleton={showSkeleton}
       />
       <AppFooter
+        isPhone={isPhone}
         onReset={() => {
-          state.store.reset();
+          cmds.onReset();
+        }}
+        onLoadThousand={() => {
+          cmds.onReset(1000);
         }}
       />
-      {state.shortcutsOpen && (
-        <ShortcutsDialog
-          onClose={() => {
-            state.setShortcutsOpen(false);
-          }}
-        />
-      )}
+      {state.shortcutsOpen && <ShortcutsDialog onClose={closeShortcuts} />}
     </>
   );
 }

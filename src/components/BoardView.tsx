@@ -1,9 +1,11 @@
-/** @file Status board view with drag-and-drop columns on desktop and single-column switcher on phone. */
+/** @file Status board view with drag-and-drop columns, 50-card pagination, and phone switcher. */
 import type { ReactElement } from 'react';
 import { useState } from 'react';
 import type { Command, Field, SelectOption, Table, TableRecord } from '../core/types';
 import { boardColumns } from '../core/view';
 import { BoardCard } from './BoardCard';
+
+const BOARD_PAGE_SIZE = 50;
 
 /** Props for BoardView. */
 export interface BoardViewProps {
@@ -12,6 +14,7 @@ export interface BoardViewProps {
   readonly statusField: Field;
   readonly isPhone: boolean;
   readonly run: (command: Command) => void;
+  readonly onOpenRecord: (recordId: string) => void;
 }
 
 interface ColumnSpec {
@@ -62,27 +65,45 @@ interface BoardColumnProps {
   readonly onDragOverCol: (key: string | null) => void;
   readonly onDropRecord: (recordId: string, optionId: string | null) => void;
   readonly onMoveTo: (recordId: string, optionId: string) => void;
+  readonly onOpenRecord: (recordId: string) => void;
 }
 
 function BoardColumnCards(props: BoardColumnProps): ReactElement {
   const { column, fields, statusOptions, draggingId } = props;
+  const [limit, setLimit] = useState(BOARD_PAGE_SIZE);
   if (column.records.length === 0) return <p className="board-empty">Nothing here</p>;
+  const shown = column.records.slice(0, limit);
+  const hasMore = column.records.length > limit;
   return (
-    <ul className="board-list">
-      {column.records.map((record) => (
-        <BoardCard
-          key={record.id}
-          record={record}
-          fields={fields}
-          statusOptions={statusOptions}
-          currentStatusId={column.option ? column.option.id : null}
-          isDragging={draggingId === record.id}
-          onDragStart={props.onDragStart}
-          onDragEnd={props.onDragEnd}
-          onMoveTo={props.onMoveTo}
-        />
-      ))}
-    </ul>
+    <>
+      <ul className="board-list">
+        {shown.map((record) => (
+          <BoardCard
+            key={record.id}
+            record={record}
+            fields={fields}
+            statusOptions={statusOptions}
+            currentStatusId={column.option ? column.option.id : null}
+            isDragging={draggingId === record.id}
+            onDragStart={props.onDragStart}
+            onDragEnd={props.onDragEnd}
+            onMoveTo={props.onMoveTo}
+            onOpen={props.onOpenRecord}
+          />
+        ))}
+      </ul>
+      {hasMore && (
+        <button
+          type="button"
+          className="btn board-show-more"
+          onClick={() => {
+            setLimit((prev) => prev + BOARD_PAGE_SIZE);
+          }}
+        >
+          Show 50 more
+        </button>
+      )}
+    </>
   );
 }
 
@@ -152,7 +173,7 @@ function useCardDrag() {
 
 /** Renders the status board grouped by select options, with a status switcher on phone viewports. */
 export function BoardView(props: BoardViewProps): ReactElement {
-  const { table, records, statusField, isPhone, run } = props;
+  const { table, records, statusField, isPhone, run, onOpenRecord } = props;
   const columns = boardColumns(table, records, statusField.id);
   const { draggingId, setDraggingId, overCol, setOverCol, endDrag } = useCardDrag();
   const [activeKey, setActiveKey] = useState<string>(() => columnKey(columns[0]?.option ?? null));
@@ -183,6 +204,7 @@ export function BoardView(props: BoardViewProps): ReactElement {
               moveRecord(recordId, optionId);
             }}
             onMoveTo={moveRecord}
+            onOpenRecord={onOpenRecord}
           />
         ))}
       </div>

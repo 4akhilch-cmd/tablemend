@@ -1,11 +1,12 @@
-/** @file Composes table store, view records, preview controller, grid nav, and commands for App. */
-import { useCallback, useMemo, useState } from 'react';
+/** @file Composes table store, route state, view records, preview controller, grid nav, and commands. */
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { ViewMode } from '../components/TopBar';
 import type { CellValue, Field, TableRecord } from '../core/types';
 import { EMPTY_VIEW, visibleRecords } from '../core/view';
 import { useGridNav } from './useGridNav';
 import { useNewRow } from './useNewRow';
 import { usePreview } from './usePreview';
+import { useRoute } from './useRoute';
 import { useTableStore } from './useTableStore';
 
 /** Transient UI notice state shown above the workspace. */
@@ -14,16 +15,26 @@ export interface NoticeState {
   readonly showUndo: boolean;
 }
 
+/** Command callbacks exposed to the application header, workspace, and footer. */
+export interface AppCommands {
+  readonly onUndo: () => void;
+  readonly onRedo: () => void;
+  readonly onAdd: () => void;
+  readonly onDelete: (recordId: string) => void;
+  readonly onClearFilters: () => void;
+  readonly onReset: (rowCount?: number) => void;
+}
+
 function createBlankRecord(fields: readonly Field[]): TableRecord {
-  const values: Record<string, CellValue> = {};
-  for (const field of fields) {
-    values[field.id] = field.type === 'select' ? (field.options?.[0]?.id ?? null) : null;
-  }
+  const entries = fields.map((field): [string, CellValue] => [
+    field.id,
+    field.type === 'select' ? (field.options?.[0]?.id ?? null) : null,
+  ]);
   const id =
     typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
       ? crypto.randomUUID()
       : `rec-${String(Date.now())}`;
-  return { id, values };
+  return { id, values: Object.fromEntries(entries) };
 }
 
 function useNotices() {
@@ -37,62 +48,205 @@ function useNotices() {
   return { uiNotice, setUiNotice, onConverted, onNotice };
 }
 
-/** Manages all workspace state: store, view mode, shortcuts dialog, notices, preview, and grid nav. */
+function findOpenerTarget(
+  opener: HTMLElement | null,
+  lastRecordId: string | null,
+): HTMLElement | null {
+  if (opener?.isConnected) return opener;
+  if (!lastRecordId) return null;
+  return document.querySelector<HTMLElement>(`[data-record-id="${CSS.escape(lastRecordId)}"]`);
+}
+
+interface RecordSelectionOptions {
+  readonly isPhone: boolean;
+  readonly routeRecordId: string | null;
+  readonly saveState: string;
+  readonly tableRecords: readonly TableRecord[];
+  readonly navigate: ReturnType<typeof useRoute>['navigate'];
+  readonly setUiNotice: (n: NoticeState | null) => void;
+}
+
+function useMissingRecordNotice(options: RecordSelectionOptions): void {
+  const { routeRecordId, saveState, tableRecords, navigate, setUiNotice } = options;
+  useEffect(() => {
+    if (saveState === 'loading' || !routeRecordId) return;
+    if (!tableRecords.some((r) => r.id === routeRecordId)) {
+      navigate({ recordId: null }, { replace: true });
+      setUiNotice({ text: 'That row no longer exists.', showUndo: false });
+    }
+  }, [navigate, routeRecordId, saveState, setUiNotice, tableRecords]);
+}
+
+function useOpenerReturn(
+  activeRecord: TableRecord | null,
+  isPhone: boolean,
+  openerRef: React.RefObject<HTMLElement | null>,
+): void {
+  const lastIdRef = useRef<string | null>(null);
+  useEffect(() => {
+    if (activeRecord) {
+      lastIdRef.current = activeRecord.id;
+      return;
+    }
+    const lastId = lastIdRef.current;
+    lastIdRef.current = null;
+    if (isPhone || !lastId) return;
+    const target = findOpenerTarget(openerRef.current, lastId);
+    openerRef.current = null;
+    window.requestAnimationFrame(() => {
+      target?.focus();
+    });
+  }, [activeRecord, isPhone, openerRef]);
+}
+
+function useRecordSelection(options: RecordSelectionOptions) {
+  const { isPhone, routeRecordId, tableRecords, navigate } = options;
+  const openerRef = useRef<HTMLElement | null>(null);
+  const activeRecord = routeRecordId
+    ? (tableRecords.find((r) => r.id === routeRecordId) ?? null)
+    : null;
+  useMissingRecordNotice(options);
+  useOpenerReturn(activeRecord, isPhone, openerRef);
+
+  const openRecord = useCallback(
+    (recordId: string) => {
+      if (!routeRecordId && document.activeElement instanceof HTMLElement) {
+        openerRef.current = document.activeElement;
+      }
+      navigate({ recordId });
+    },
+    [navigate, routeRecordId],
+  );
+  const closeRecord = useCallback(() => {
+    navigate({ recordId: null });
+  }, [navigate]);
+  const clearOpenRecord = useCallback(
+    (recordId?: string) => {
+      if (activeRecord && (!recordId || activeRecord.id === recordId)) {
+        navigate({ recordId: null }, { replace: true });
+      }
+    },
+    [activeRecord, navigate],
+  );
+  return { activeRecord, openRecord, closeRecord, clearOpenRecord };
+}
+
+/** Manages all workspace state: store, route, record panel, shortcuts dialog, notices, preview, and grid nav. */
 export function useAppState(isPhone: boolean): ReturnType<typeof useInternalAppState> {
   return useInternalAppState(isPhone);
 }
 
-function useInternalAppState(isPhone: boolean) {
-  const store = useTableStore();
-  const [viewMode, setViewMode] = useState<ViewMode>('table');
-  const [shortcutsOpen, setShortcutsOpen] = useState(false);
-  const { uiNotice, setUiNotice, onConverted, onNotice } = useNotices();
+function useGridAndNewRow(options: {
+  readonly store: ReturnType<typeof useTableStore>;
+  readonly isPreviewing: boolean;
+  readonly opensSheet: boolean;
+  readonly onOpenRecord: (id: string) => void;
+  readonly onNotice: (text: string) => void;
+}) {
   const [pinnedId, setPinnedId] = useState<string | null>(null);
-  const preview = usePreview({ table: store.table, isPhone, run: store.run, onConverted });
-  const changeView = (mode: ViewMode): void => {
-    preview.cancelPreview();
-    setViewMode(mode);
-  };
   const records = useMemo(
-    () => visibleRecords(store.table, store.view, pinnedId ?? undefined),
-    [pinnedId, store.table, store.view],
+    () => visibleRecords(options.store.table, options.store.view, pinnedId ?? undefined),
+    [options.store.table, options.store.view, pinnedId],
   );
   const nav = useGridNav({
-    fields: store.table.fields,
+    fields: options.store.table.fields,
     records,
-    isPreviewing: Boolean(preview.plan),
-    run: store.run,
+    isPreviewing: options.isPreviewing,
+    run: options.store.run,
+    onNotice: options.onNotice,
+  });
+  const newRow = useNewRow(nav.pinRow, options.opensSheet, options.onOpenRecord);
+  if (nav.pinnedRecordId !== pinnedId) setPinnedId(nav.pinnedRecordId);
+  return { records, nav, newRow };
+}
+
+function useViewAndPreview(
+  store: ReturnType<typeof useTableStore>,
+  isPhone: boolean,
+  onConverted: (text: string) => void,
+) {
+  const { route, navigate } = useRoute();
+  const preview = usePreview({ table: store.table, isPhone, run: store.run, onConverted });
+  const viewMode: ViewMode = route.view;
+  const changeView = useCallback(
+    (mode: ViewMode) => {
+      preview.cancelPreview();
+      navigate({ view: mode });
+    },
+    [navigate, preview],
+  );
+  return { route, navigate, preview, viewMode, changeView };
+}
+
+function useInternalAppState(isPhone: boolean) {
+  const store = useTableStore();
+  const [shortcutsOpen, setShortcutsOpen] = useState(false);
+  const { uiNotice, setUiNotice, onConverted, onNotice } = useNotices();
+  const vp = useViewAndPreview(store, isPhone, onConverted);
+  const sel = useRecordSelection({
+    isPhone,
+    routeRecordId: vp.route.recordId,
+    saveState: store.saveState,
+    tableRecords: store.table.records,
+    navigate: vp.navigate,
+    setUiNotice,
+  });
+  const grid = useGridAndNewRow({
+    store,
+    isPreviewing: Boolean(vp.preview.plan),
+    opensSheet: isPhone && vp.viewMode === 'table',
+    onOpenRecord: sel.openRecord,
     onNotice,
   });
-  const newRow = useNewRow(nav.pinRow, isPhone && viewMode === 'table');
-  if (nav.pinnedRecordId !== pinnedId) setPinnedId(nav.pinnedRecordId);
   return {
     store,
-    viewMode,
-    changeView,
+    viewMode: vp.viewMode,
+    changeView: vp.changeView,
+    preview: vp.preview,
+    ...sel,
     shortcutsOpen,
     setShortcutsOpen,
     uiNotice,
     setUiNotice,
-    preview,
-    records,
-    nav,
-    newRow,
+    ...grid,
   };
 }
 
-/** Returns memoized Undo, Redo, Add row, Delete row, and Clear filter command handlers. */
+function useRowMutations(
+  store: ReturnType<typeof useTableStore>,
+  setUiNotice: (n: NoticeState | null) => void,
+  showNewRow: (recordId: string) => void,
+  onClearOpenRecord: (recordId?: string) => void,
+) {
+  const onAdd = useCallback(() => {
+    const record = createBlankRecord(store.table.fields);
+    store.run({
+      type: 'insertRecords',
+      label: 'Add row',
+      items: [{ index: store.table.records.length, record }],
+    });
+    setUiNotice({ text: 'Row added.', showUndo: true });
+    showNewRow(record.id);
+  }, [setUiNotice, showNewRow, store]);
+  const onDelete = useCallback(
+    (recordId: string) => {
+      setUiNotice(null);
+      onClearOpenRecord(recordId);
+      store.run({ type: 'removeRecords', label: 'Delete row', recordIds: [recordId] });
+    },
+    [onClearOpenRecord, setUiNotice, store],
+  );
+  return { onAdd, onDelete };
+}
+
+/** Returns memoized Undo, Redo, Add row, Delete row, Clear filter, and Reset command handlers. */
 export function useAppCommands(
   store: ReturnType<typeof useTableStore>,
   setUiNotice: (n: NoticeState | null) => void,
   showNewRow: (recordId: string) => void,
-): {
-  readonly onUndo: () => void;
-  readonly onRedo: () => void;
-  readonly onAdd: () => void;
-  readonly onDelete: (recordId: string) => void;
-  readonly onClearFilters: () => void;
-} {
+  onClearOpenRecord: (recordId?: string) => void,
+): AppCommands {
+  const { onAdd, onDelete } = useRowMutations(store, setUiNotice, showNewRow, onClearOpenRecord);
   const onUndo = useCallback(() => {
     setUiNotice(null);
     store.undo();
@@ -101,22 +255,16 @@ export function useAppCommands(
     setUiNotice(null);
     store.redo();
   }, [setUiNotice, store]);
-  const onAdd = useCallback(() => {
-    const record = createBlankRecord(store.table.fields);
-    const items = [{ index: store.table.records.length, record }];
-    store.run({ type: 'insertRecords', label: 'Add row', items });
-    setUiNotice({ text: 'Row added.', showUndo: true });
-    showNewRow(record.id);
-  }, [setUiNotice, showNewRow, store]);
-  const onDelete = useCallback(
-    (recordId: string) => {
-      setUiNotice(null);
-      store.run({ type: 'removeRecords', label: 'Delete row', recordIds: [recordId] });
-    },
-    [setUiNotice, store],
-  );
   const onClearFilters = useCallback(() => {
     store.setView(EMPTY_VIEW);
   }, [store]);
-  return { onUndo, onRedo, onAdd, onDelete, onClearFilters };
+  const onReset = useCallback(
+    (rowCount?: number) => {
+      setUiNotice(null);
+      onClearOpenRecord();
+      store.reset(rowCount);
+    },
+    [onClearOpenRecord, setUiNotice, store],
+  );
+  return { onUndo, onRedo, onAdd, onDelete, onClearFilters, onReset };
 }

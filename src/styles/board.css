@@ -69,10 +69,25 @@
 
 .board-card-title {
   margin: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  text-align: left;
   font-size: var(--text-body);
   font-weight: 600;
   color: var(--ink);
   word-break: break-word;
+  cursor: pointer;
+}
+
+.board-card-title:hover {
+  text-decoration: underline;
+  color: var(--accent);
+}
+
+.board-show-more {
+  width: 100%;
+  margin-top: var(--space-2);
 }
 
 .board-card-footer {

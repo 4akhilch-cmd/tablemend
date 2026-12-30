@@ -1,8 +1,9 @@
-/** @file Full-screen phone edit sheet with 16px labelled inputs, inline validation, and focus return. */
-import type { ReactElement } from 'react';
+/** @file Full-screen phone edit sheet and shared record form helpers used by RecordPanel. */
+import type { KeyboardEvent, ReactElement } from 'react';
 import { useEffect, useRef, useState } from 'react';
 import { formatCell, parseCell } from '../core/cells';
-import type { CellChange, Command, Field, TableRecord } from '../core/types';
+import type { ParseResult } from '../core/cells';
+import type { CellChange, CellValue, Command, Field, TableRecord } from '../core/types';
 import { useModalFocus } from '../hooks/useModalFocus';
 import { Icon } from './Icon';
 
@@ -15,35 +16,70 @@ export interface PhoneEditSheetProps {
   readonly onClose: () => void;
 }
 
-function initialDrafts(fields: readonly Field[], record: TableRecord): Record<string, string> {
-  const drafts: Record<string, string> = {};
-  for (const field of fields) {
-    const val = record.values[field.id] ?? null;
-    if (val === null) drafts[field.id] = '';
-    else if (field.type === 'date' || field.type === 'select') drafts[field.id] = String(val);
-    else drafts[field.id] = formatCell(field, val);
-  }
-  return drafts;
+/** Props for a single labelled field input or select shared by PhoneEditSheet and RecordPanel. */
+export interface RecordFieldControlProps {
+  readonly field: Field;
+  readonly idPrefix: string;
+  readonly inputClassName: string;
+  readonly value: string;
+  readonly error: string | undefined;
+  readonly onChange: (val: string) => void;
+  readonly onBlur?: () => void;
+  readonly onKeyDown?: (event: KeyboardEvent<HTMLInputElement | HTMLSelectElement>) => void;
 }
 
-function SheetSelect(props: {
+/** Formats one field value into its editable string draft. */
+export function formatFieldDraft(field: Field, value: CellValue): string {
+  if (value === null) return '';
+  if (field.type === 'date' || field.type === 'select') return String(value);
+  return formatCell(field, value);
+}
+
+/** Builds initial string drafts for all fields of a record. */
+export function initialDrafts(
+  fields: readonly Field[],
+  record: TableRecord,
+): Record<string, string> {
+  return Object.fromEntries(
+    fields.map((field) => [field.id, formatFieldDraft(field, record.values[field.id] ?? null)]),
+  );
+}
+
+/** Parses one field's raw draft string into a typed CellValue or validation error. */
+export function parseFieldDraft(field: Field, raw: string): ParseResult {
+  return field.type === 'select' ? { ok: true, value: raw || null } : parseCell(field, raw);
+}
+
+/** Returns a shallow copy of a string map without the given key. */
+export function omitKey(
+  record: Readonly<Record<string, string>>,
+  key: string,
+): Record<string, string> {
+  return Object.fromEntries(Object.entries(record).filter(([k]) => k !== key));
+}
+
+function FieldSelect(props: {
   readonly field: Field;
   readonly inputId: string;
+  readonly className: string;
   readonly value: string;
   readonly onChange: (val: string) => void;
+  readonly onBlur?: () => void;
+  readonly onKeyDown?: (event: KeyboardEvent<HTMLSelectElement>) => void;
 }): ReactElement {
-  const opts = props.field.options ?? [];
   return (
     <select
       id={props.inputId}
-      className="sheet-input"
+      className={props.className}
       value={props.value}
       onChange={(e) => {
         props.onChange(e.target.value);
       }}
+      onBlur={props.onBlur}
+      onKeyDown={props.onKeyDown}
     >
       <option value="">No status</option>
-      {opts.map((o) => (
+      {(props.field.options ?? []).map((o) => (
         <option key={o.id} value={o.id}>
           {o.label}
         </option>
@@ -52,33 +88,47 @@ function SheetSelect(props: {
   );
 }
 
-function SheetFieldControl(props: {
+function FieldInput(props: {
   readonly field: Field;
+  readonly inputId: string;
+  readonly className: string;
   readonly value: string;
-  readonly error: string | undefined;
+  readonly errId: string | undefined;
   readonly onChange: (val: string) => void;
+  readonly onBlur?: () => void;
+  readonly onKeyDown?: (event: KeyboardEvent<HTMLInputElement>) => void;
 }): ReactElement {
-  const { field, value, error, onChange } = props;
-  const inputId = `sheet-field-${field.id}`;
-  const errId = error ? `sheet-err-${field.id}` : undefined;
+  return (
+    <input
+      id={props.inputId}
+      type={props.field.type === 'date' ? 'date' : 'text'}
+      inputMode={props.field.type === 'number' ? 'decimal' : undefined}
+      className={props.className}
+      value={props.value}
+      aria-invalid={props.errId ? 'true' : undefined}
+      aria-describedby={props.errId}
+      onChange={(e) => {
+        props.onChange(e.target.value);
+      }}
+      onBlur={props.onBlur}
+      onKeyDown={props.onKeyDown}
+    />
+  );
+}
+
+/** Renders one labelled field control (select or input) with inline error alert. */
+export function RecordFieldControl(props: RecordFieldControlProps): ReactElement {
+  const { field, idPrefix, inputClassName, value, error, onChange, onBlur, onKeyDown } = props;
+  const inputId = `${idPrefix}-field-${field.id}`;
+  const errId = error ? `${idPrefix}-err-${field.id}` : undefined;
+  const shared = { field, inputId, className: inputClassName, value, onChange, onBlur, onKeyDown };
   return (
     <div className="sheet-field">
       <label htmlFor={inputId}>{field.name}</label>
       {field.type === 'select' ? (
-        <SheetSelect field={field} inputId={inputId} value={value} onChange={onChange} />
+        <FieldSelect {...shared} />
       ) : (
-        <input
-          id={inputId}
-          type={field.type === 'date' ? 'date' : 'text'}
-          inputMode={field.type === 'number' ? 'decimal' : undefined}
-          className="sheet-input"
-          value={value}
-          aria-invalid={error ? 'true' : undefined}
-          aria-describedby={errId}
-          onChange={(e) => {
-            onChange(e.target.value);
-          }}
-        />
+        <FieldInput {...shared} errId={errId} />
       )}
       {error && (
         <span id={errId} role="alert" className="sheet-error">
@@ -97,14 +147,7 @@ function collectSheetChanges(
   const changes: CellChange[] = [];
   const errors: Record<string, string> = {};
   for (const field of fields) {
-    const raw = drafts[field.id] ?? '';
-    if (field.type === 'select') {
-      const nextVal = raw || null;
-      if ((record.values[field.id] ?? null) !== nextVal)
-        changes.push({ recordId: record.id, fieldId: field.id, value: nextVal });
-      continue;
-    }
-    const parsed = parseCell(field, raw);
+    const parsed = parseFieldDraft(field, drafts[field.id] ?? '');
     if (!parsed.ok) errors[field.id] = parsed.message;
     else if ((record.values[field.id] ?? null) !== parsed.value) {
       changes.push({ recordId: record.id, fieldId: field.id, value: parsed.value });
@@ -113,15 +156,10 @@ function collectSheetChanges(
   return { changes, errors };
 }
 
-function omitKey(record: Readonly<Record<string, string>>, key: string): Record<string, string> {
-  const next: Record<string, string> = {};
-  for (const [k, v] of Object.entries(record)) {
-    if (k !== key) next[k] = v;
-  }
-  return next;
-}
-
-function SheetHeader(props: {
+function SheetHeader({
+  onClose,
+  onSave,
+}: {
   readonly onClose: () => void;
   readonly onSave: () => void;
 }): ReactElement {
@@ -131,30 +169,18 @@ function SheetHeader(props: {
   }, []);
   return (
     <div className="edit-sheet-header">
-      <button ref={backBtnRef} type="button" className="btn" onClick={props.onClose}>
+      <button ref={backBtnRef} type="button" className="btn" onClick={onClose}>
         <Icon name="chevron-left" />
         Back
       </button>
       <h2 id="edit-sheet-title" className="edit-sheet-title">
         Edit repair
       </h2>
-      <button type="button" className="btn btn-primary" onClick={props.onSave}>
+      <button type="button" className="btn btn-primary" onClick={onSave}>
         Done
       </button>
     </div>
   );
-}
-
-function useSheetEscape(onClose: () => void): void {
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent): void => {
-      if (e.key === 'Escape') onClose();
-    };
-    window.addEventListener('keydown', onKey);
-    return () => {
-      window.removeEventListener('keydown', onKey);
-    };
-  }, [onClose]);
 }
 
 function SheetBody(props: {
@@ -166,9 +192,11 @@ function SheetBody(props: {
   return (
     <div className="edit-sheet-body">
       {props.fields.map((field) => (
-        <SheetFieldControl
+        <RecordFieldControl
           key={field.id}
           field={field}
+          idPrefix="sheet"
+          inputClassName="sheet-input"
           value={props.drafts[field.id] ?? ''}
           error={props.errors[field.id]}
           onChange={(v) => {
@@ -189,6 +217,18 @@ function SheetFooter({ onDelete }: { readonly onDelete: () => void }): ReactElem
       </button>
     </div>
   );
+}
+
+function useSheetEscape(onClose: () => void): void {
+  useEffect(() => {
+    const onKey = (e: globalThis.KeyboardEvent): void => {
+      if (e.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => {
+      window.removeEventListener('keydown', onKey);
+    };
+  }, [onClose]);
 }
 
 /** Renders a full-screen mobile edit sheet for one record, validating all fields before saving. */

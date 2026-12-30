@@ -1,21 +1,14 @@
-/** @file Phone card list for records, with in-place conversion preview and full-screen edit sheet. */
+/** @file Phone card list for records, with in-place conversion preview and 50-card pagination. */
 import type { ReactElement } from 'react';
-import { useRef, useState } from 'react';
+import { useState } from 'react';
 import { columnTotal } from '../core/cells';
-import type {
-  Command,
-  ConversionPlan,
-  ConversionRow,
-  Field,
-  Table,
-  TableRecord,
-} from '../core/types';
-import type { NewRowController } from '../hooks/useNewRow';
+import type { ConversionPlan, ConversionRow, Field, Table, TableRecord } from '../core/types';
 import { ConversionPreviewCell } from './ConversionPreviewCell';
 import { readFormattedField } from './conversionText';
 import type { PreviewActions, RowActions } from './EmptyState';
 import { EmptyState } from './EmptyState';
-import { PhoneEditSheet } from './PhoneEditSheet';
+
+const PHONE_PAGE_SIZE = 50;
 
 /** Props for PhoneListView. */
 export interface PhoneListViewProps {
@@ -23,10 +16,8 @@ export interface PhoneListViewProps {
   readonly records: readonly TableRecord[];
   readonly totalRecords: number;
   readonly plan: ConversionPlan | null;
-  readonly run: (command: Command) => void;
   readonly previewActions: PreviewActions;
   readonly rowActions: RowActions;
-  readonly newRow: NewRowController;
 }
 
 function previewClass(row: ConversionRow): string {
@@ -56,7 +47,7 @@ function PhoneRecordCard(props: {
   readonly record: TableRecord;
   readonly fields: readonly Field[];
   readonly previewRow: ConversionRow | undefined;
-  readonly onOpen: (recordId: string, trigger: HTMLButtonElement) => void;
+  readonly onOpen: (recordId: string) => void;
 }): ReactElement {
   const { record, fields, previewRow, onOpen } = props;
   const statusOpt = fields
@@ -70,8 +61,8 @@ function PhoneRecordCard(props: {
         type="button"
         className="phone-card"
         disabled={Boolean(previewRow)}
-        onClick={(e) => {
-          onOpen(record.id, e.currentTarget);
+        onClick={() => {
+          onOpen(record.id);
         }}
       >
         <div className="phone-card-top">
@@ -116,32 +107,48 @@ function PhoneConvertBanner(props: {
   );
 }
 
+function PhoneSummaryBar(props: {
+  readonly count: number;
+  readonly total: number | null;
+}): ReactElement {
+  return (
+    <div className="phone-summary-bar">
+      <span>
+        {props.count} {props.count === 1 ? 'record' : 'records'}
+      </span>
+      {props.total !== null && <span className="num">Total {props.total}</span>}
+    </div>
+  );
+}
+
+function PhoneShowMore({ onMore }: { readonly onMore: () => void }): ReactElement {
+  return (
+    <button type="button" className="btn phone-show-more" onClick={onMore}>
+      Show 50 more
+    </button>
+  );
+}
+
 function PhoneCardsBody(props: {
   readonly table: Table;
   readonly records: readonly TableRecord[];
   readonly plan: ConversionPlan | null;
   readonly onStartPreview: (fieldId: string) => void;
-  readonly onOpenRecord: (id: string, btn: HTMLButtonElement) => void;
+  readonly onOpenRecord: (id: string) => void;
 }): ReactElement {
   const { table, records, plan } = props;
-  const timeField = table.fields.find((f) => f.id === 'time');
-  const total = columnTotal(table, records, 'time');
+  const [limit, setLimit] = useState(PHONE_PAGE_SIZE);
   const previewMap = new Map<string, ConversionRow>(plan?.rows.map((r) => [r.recordId, r]) ?? []);
   return (
     <div className="phone-wrap">
       <PhoneConvertBanner
-        timeField={timeField}
+        timeField={table.fields.find((f) => f.id === 'time')}
         isPreviewing={Boolean(plan)}
         onStart={props.onStartPreview}
       />
-      <div className="phone-summary-bar">
-        <span>
-          {records.length} {records.length === 1 ? 'record' : 'records'}
-        </span>
-        {total !== null && <span className="num">Total {total}</span>}
-      </div>
+      <PhoneSummaryBar count={records.length} total={columnTotal(table, records, 'time')} />
       <ul className="phone-card-list">
-        {records.map((record) => (
+        {records.slice(0, limit).map((record) => (
           <PhoneRecordCard
             key={record.id}
             record={record}
@@ -151,6 +158,13 @@ function PhoneCardsBody(props: {
           />
         ))}
       </ul>
+      {records.length > limit && (
+        <PhoneShowMore
+          onMore={() => {
+            setLimit((prev) => prev + PHONE_PAGE_SIZE);
+          }}
+        />
+      )}
     </div>
   );
 }
@@ -168,27 +182,9 @@ function PhonePreviewFooter(props: { readonly actions: PreviewActions }): ReactE
   );
 }
 
-function usePhoneSheet(newRow: NewRowController) {
-  const [editingId, setEditingId] = useState<string | null>(null);
-  const triggerRef = useRef<HTMLButtonElement | null>(null);
-  const openRecord = (id: string, btn: HTMLButtonElement): void => {
-    triggerRef.current = btn;
-    setEditingId(id);
-  };
-  const closeSheet = (): void => {
-    setEditingId(null);
-    newRow.forgetNewRow();
-    window.requestAnimationFrame(() => {
-      triggerRef.current?.focus();
-    });
-  };
-  return { editingId: editingId ?? newRow.newRowId, openRecord, closeSheet };
-}
-
-/** Renders the mobile card list with top conversion trigger, in-card preview, and edit sheet. */
+/** Renders the mobile card list with top conversion trigger, in-card preview, and pagination. */
 export function PhoneListView(props: PhoneListViewProps): ReactElement {
-  const { table, records, totalRecords, plan, run, previewActions, rowActions } = props;
-  const sheet = usePhoneSheet(props.newRow);
+  const { table, records, totalRecords, plan, previewActions, rowActions } = props;
   if (records.length === 0) {
     return (
       <EmptyState
@@ -198,9 +194,6 @@ export function PhoneListView(props: PhoneListViewProps): ReactElement {
       />
     );
   }
-  const editingRecord = sheet.editingId
-    ? table.records.find((r) => r.id === sheet.editingId)
-    : undefined;
   return (
     <>
       <PhoneCardsBody
@@ -208,18 +201,9 @@ export function PhoneListView(props: PhoneListViewProps): ReactElement {
         records={records}
         plan={plan}
         onStartPreview={previewActions.onStart}
-        onOpenRecord={sheet.openRecord}
+        onOpenRecord={rowActions.onOpen}
       />
       {plan && <PhonePreviewFooter actions={previewActions} />}
-      {editingRecord && (
-        <PhoneEditSheet
-          record={editingRecord}
-          fields={table.fields}
-          run={run}
-          onDelete={rowActions.onDelete}
-          onClose={sheet.closeSheet}
-        />
-      )}
     </>
   );
 }

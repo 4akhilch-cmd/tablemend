@@ -27,6 +27,9 @@ Table apps can change a text column to numbers by keeping the first number they 
 
 - **One set of records.** The table and the board read the same rows, so moving a card changes the cell.
 - **Every edit is a command with its opposite.** Undo runs the opposite. Converting a whole column, or pasting many cells, is one step.
+- **Ranges.** Shift+arrows, Shift+click or dragging selects cells to copy, fill, clear or add up. Pasting past the last row adds rows.
+- **Long lists.** The grid draws only the rows you can see. Press **Try it with 1,000 rows** at the bottom to check.
+- **Links.** `/board` opens the board and `?record=<id>` opens one row, so refresh and Back work.
 - **Saved on your device** with IndexedDB. If saving fails, the change stays on screen and you can retry. Add `?storage=fail` to the address to see it.
 
 | Folder           | What is in it                                                  |
@@ -38,7 +41,7 @@ Table apps can change a text column to numbers by keeping the first number they 
 
 ## Not included
 
-Converting any column except Time needed, form view, range selection, accounts, a server, formulas, sharing and dark mode.
+Converting any column except Time needed, form view, grouping, accounts, a server, formulas, sharing and dark mode.
 
 ## Run it
 

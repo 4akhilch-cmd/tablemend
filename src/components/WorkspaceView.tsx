@@ -2,7 +2,6 @@
 import type { ReactElement } from 'react';
 import type { Command, ConversionPlan, Field, Table, TableRecord } from '../core/types';
 import type { GridNavController } from '../hooks/useGridNav';
-import type { NewRowController } from '../hooks/useNewRow';
 import { BoardView } from './BoardView';
 import type { PreviewActions, RowActions } from './EmptyState';
 import { GridView } from './GridView';
@@ -20,7 +19,6 @@ export interface WorkspaceViewProps {
   readonly plan: ConversionPlan | null;
   readonly convertingFieldId: string | null;
   readonly nav: GridNavController;
-  readonly newRow: NewRowController;
   readonly run: (command: Command) => void;
   readonly previewActions: PreviewActions;
   readonly rowActions: RowActions;
@@ -39,11 +37,12 @@ export function WorkspaceView(props: WorkspaceViewProps): ReactElement {
         statusField={statusField}
         isPhone={isPhone}
         run={props.run}
+        onOpenRecord={rowActions.onOpen}
       />
     );
   }
   const shared = { table, records, totalRecords, plan, previewActions, rowActions };
-  if (isPhone) return <PhoneListView {...shared} run={props.run} newRow={props.newRow} />;
+  if (isPhone) return <PhoneListView {...shared} />;
   return (
     <GridView
       {...shared}

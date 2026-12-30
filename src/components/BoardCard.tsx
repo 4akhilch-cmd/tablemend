@@ -1,4 +1,4 @@
-/** @file Board card showing job, owner, time, date, drag handle, and keyboard-accessible Move to menu. */
+/** @file Board card showing clickable job title, owner, time, date, drag handle, and Move to menu. */
 import type { ReactElement } from 'react';
 import { useCallback, useRef, useState } from 'react';
 import type { Field, SelectOption, TableRecord } from '../core/types';
@@ -15,6 +15,7 @@ export interface BoardCardProps {
   readonly onDragStart: (recordId: string) => void;
   readonly onDragEnd: () => void;
   readonly onMoveTo: (recordId: string, optionId: string) => void;
+  readonly onOpen: (recordId: string) => void;
 }
 
 function MoveOptionList(props: {
@@ -84,13 +85,26 @@ function MoveMenu(props: {
   );
 }
 
-/** Renders a single draggable board card with a keyboard-operable Move to menu. */
+const CARD_META_FIELDS = ['owner', 'time', 'due'] as const;
+
+function BoardCardMeta(props: {
+  readonly fields: readonly Field[];
+  readonly record: TableRecord;
+}): ReactElement {
+  return (
+    <div className="board-card-meta">
+      {CARD_META_FIELDS.map((id) => {
+        const text = readFormattedField(props.fields, props.record, id);
+        return text ? <span key={id}>{text}</span> : null;
+      })}
+    </div>
+  );
+}
+
+/** Renders a single draggable board card with a clickable title button and Move to menu. */
 export function BoardCard(props: BoardCardProps): ReactElement {
   const { record, fields, statusOptions, currentStatusId, isDragging } = props;
   const job = readFormattedField(fields, record, 'job') || 'Untitled job';
-  const owner = readFormattedField(fields, record, 'owner');
-  const time = readFormattedField(fields, record, 'time');
-  const due = readFormattedField(fields, record, 'due');
 
   return (
     <li
@@ -103,13 +117,17 @@ export function BoardCard(props: BoardCardProps): ReactElement {
       }}
       onDragEnd={props.onDragEnd}
     >
-      <p className="board-card-title">{job}</p>
+      <button
+        type="button"
+        className="board-card-title"
+        onClick={() => {
+          props.onOpen(record.id);
+        }}
+      >
+        {job}
+      </button>
       <div className="board-card-footer">
-        <div className="board-card-meta">
-          {owner && <span>{owner}</span>}
-          {time && <span>{time}</span>}
-          {due && <span>{due}</span>}
-        </div>
+        <BoardCardMeta fields={fields} record={record} />
         <MoveMenu
           job={job}
           statusOptions={statusOptions}

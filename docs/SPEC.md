@@ -17,5 +17,5 @@ Never use another product's code, CSS, icons, images, logo, colours or sample te
 - Units are dropped, so the preview warns when a column mixes them.
 
 ## Scope
-Grid, board, search, one filter, sort, edit, add, delete, copy and paste, undo and redo, saving on the device, phone layout.
-Out: form view, range selection, accounts, server, formulas, sharing, dark mode, AI features.
+Grid, board, search, one filter, sort, edit, add, delete, range selection, copy and paste, a panel for one row, links to a view or row, 1,000 rows, undo and redo, saving on the device, phone layout.
+Out: form view, grouping, converting any column except Time needed, accounts, server, formulas, sharing, dark mode, AI features.
